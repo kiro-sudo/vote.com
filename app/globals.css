@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+:root {
+  --sky: #3B82F6;
+  --sky-bright: #60A5FA;
+  --sky-deep: #1D4ED8;
+  --sky-soft: #DBEAFE;
+  --sun: #FBBF24;
+  --sun-bright: #FCD34D;
+  --sun-deep: #D97706;
+  --sun-soft: #FEF3C7;
+  --leaf: #22C55E;
+  --leaf-soft: #DCFCE7;
+  --leaf-deep: #16A34A;
+  --coral: #F87171;
+  --coral-soft: #FEE2E2;
+  --coral-deep: #B91C1C;
+  --berry: #A855F7;
+  --berry-soft: #F3E8FF;
+  --berry-deep: #7E22CE;
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F8FAFC;
+  --bg-elevated: #FFFFFF;
+  --bg-sunken: #F1F5F9;
+  --ink: #0F172A;
+  --ink-muted: #475569;
+  --ink-subtle: #94A3B8;
+  --ink-faint: #CBD5E1;
+  --outline: #E2E8F0;
+  --outline-strong: #94A3B8;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: light;
+  background-color: var(--bg-canvas);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  font-family: var(--font-sans), "Nunito Sans", var(--font-myanmar), system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display), var(--font-display-fallback), "Quicksand", var(--font-myanmar), system-ui, -apple-system, sans-serif;
+  text-wrap: balance;
+}
+
+.font-reading {
+  font-family: var(--font-reading), var(--font-sans), var(--font-myanmar), Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+[lang="my"] body,
+.myanmar-text {
+  font-family: var(--font-myanmar), var(--font-sans), system-ui, sans-serif;
+  line-height: 1.75;
+}
+
+.skylearn-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--outline);
+  border-radius: 20px;
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 240ms ease;
+}
+
+.skylearn-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.skylearn-card-active {
+  border: 3px solid var(--sky);
+  background-color: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(59, 130, 246, 0.15);
+}
+
+.skylearn-btn-primary {
+  background-color: var(--sky);
+  color: #FFFFFF;
+  border-radius: 16px;
+  border-bottom: 2px solid var(--sky-bright);
+  transition:
+    background-color 180ms ease,
+    transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease;
+}
+
+.skylearn-btn-primary:hover:not(:disabled) {
+  background-color: var(--sky-deep);
+}
+
+.skylearn-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.skylearn-reward-glow {
+  box-shadow: 0 0 24px rgba(252, 211, 77, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+}

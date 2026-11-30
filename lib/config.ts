@@ -1,0 +1,4 @@
+import { BOOTSTRAPPED_SUPER_ADMIN_EMAIL } from './i18n';
+
+export const SUPPORT_EMAIL =
+  process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || BOOTSTRAPPED_SUPER_ADMIN_EMAIL;

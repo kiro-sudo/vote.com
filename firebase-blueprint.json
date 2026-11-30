@@ -1,0 +1,828 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered voter profile with PII isolated to owner and authorized voter-management admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["password", "google"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "disabled"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "my"]
+        },
+        "identityVerificationLevel": {
+          "type": "string",
+          "enum": ["email_verified", "kyc_verified"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "emailVerified",
+        "authProvider",
+        "status",
+        "language",
+        "identityVerificationLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Administrator record holding role, status, assigned elections, and 8 granular permissions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "election_admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "disabled"]
+        },
+        "assignedElectionIds": {
+          "type": "array"
+        },
+        "permissions": {
+          "type": "object"
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "fullName",
+        "role",
+        "status",
+        "assignedElectionIds",
+        "permissions",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Pending Election Admin invitation created exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["election_admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "revoked"]
+        },
+        "assignedElectionIds": {
+          "type": "array"
+        },
+        "permissions": {
+          "type": "object"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "inviteId",
+        "email",
+        "fullName",
+        "role",
+        "status",
+        "assignedElectionIds",
+        "permissions",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Election": {
+      "title": "Election",
+      "description": "Bilingual election configuration with schedule, voting limit, eligibility mode, and aggregate vote total.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "titleEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "titleMy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "descriptionEn": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "descriptionMy": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 180000
+        },
+        "startAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "endAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "active", "ended"]
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "votingLimit": {
+          "type": "integer"
+        },
+        "votingMode": {
+          "type": "string",
+          "enum": ["simple", "category"]
+        },
+        "categoryIds": {
+          "type": "array"
+        },
+        "categoryRequirements": {
+          "type": "object"
+        },
+        "eligibilityMode": {
+          "type": "string",
+          "enum": ["all_verified", "restricted"]
+        },
+        "totalVotes": {
+          "type": "integer"
+        },
+        "lastBallotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deprecated legacy optional field; no longer written to prevent temporal correlation."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "titleEn",
+        "titleMy",
+        "descriptionEn",
+        "descriptionMy",
+        "imageUrl",
+        "startAt",
+        "endAt",
+        "status",
+        "isPublished",
+        "votingLimit",
+        "eligibilityMode",
+        "totalVotes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Voting category within a category-based election with bilingual names and required selection count.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "nameMy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "requiredSelections": {
+          "type": "integer"
+        },
+        "displayOrder": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "electionId",
+        "nameEn",
+        "nameMy",
+        "requiredSelections",
+        "displayOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Bilingual candidate entry belonging to an election.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "nameMy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "descriptionEn": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "descriptionMy": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 180000
+        },
+        "displayOrder": {
+          "type": "integer"
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "electionId",
+        "nameEn",
+        "nameMy",
+        "descriptionEn",
+        "descriptionMy",
+        "photoUrl",
+        "displayOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EligibleVoter": {
+      "title": "EligibleVoter",
+      "description": "Explicit per-election voter eligibility record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eligible": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "electionId", "eligible", "updatedBy", "updatedAt"]
+    },
+    "Participation": {
+      "title": "Participation",
+      "description": "Voter participation counter without any candidate selection reference (secret ballot separation).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voteCount": {
+          "type": "integer"
+        },
+        "categoryCounts": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "electionId", "voteCount", "updatedAt"]
+    },
+    "Ballot": {
+      "title": "Ballot",
+      "description": "Strictly anonymous ballot record keyed by random UUID with zero voter identifiers.",
+      "type": "object",
+      "properties": {
+        "ballotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "votingMode": {
+          "type": "string",
+          "enum": ["simple", "category"]
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "selections": {
+          "type": "object"
+        },
+        "allCandidateIds": {
+          "type": "array"
+        },
+        "castAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ballotId", "electionId", "castAt"]
+    },
+    "Tally": {
+      "title": "Tally",
+      "description": "Aggregate candidate vote counter for administrative statistics.",
+      "type": "object",
+      "properties": {
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voteCount": {
+          "type": "integer"
+        },
+        "lastBallotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deprecated legacy optional field; no longer written to prevent temporal correlation."
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["candidateId", "electionId", "voteCount", "updatedAt"]
+    },
+    "BallotLock": {
+      "title": "BallotLock",
+      "description": "Unreadable sequence lock binding each monotonic totalVotes increment to a single anonymous ballot without exposing ballotId on elections or tallies.",
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ballotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seq", "electionId", "ballotId", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative action log without any voter-to-candidate information.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["super_admin", "election_admin"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["election", "candidate", "user", "admin", "results", "system"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "electionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "actorUid",
+        "actorEmail",
+        "actorRole",
+        "action",
+        "targetType",
+        "targetId",
+        "details",
+        "createdAt"
+      ]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global platform settings managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platformName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "defaultLanguage": {
+          "type": "string",
+          "enum": ["en", "my"]
+        },
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "platformName",
+        "defaultLanguage",
+        "maintenanceMode",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "VotingHistory": {
+      "title": "VotingHistory",
+      "description": "Voter ballot receipt recording voter email, election metadata, and voted candidate snapshot; readable by the owning voter and Super Admin (via collectionGroup in Admin Panel).",
+      "type": "object",
+      "properties": {
+        "historyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "electionTitleEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "electionTitleMy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "votingMode": {
+          "type": "string",
+          "enum": ["simple", "category"]
+        },
+        "votedCandidates": {
+          "type": "array",
+          "description": "Bounded list (1-7) of voted candidate snapshots with optional category labels."
+        },
+        "castAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "historyId",
+        "voterUid",
+        "voterEmail",
+        "electionId",
+        "electionTitleEn",
+        "electionTitleMy",
+        "votingMode",
+        "votedCandidates",
+        "castAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Registered voter accounts and status."
+    },
+    "/users/{userId}/voting_history/{historyId}": {
+      "schema": { "$ref": "#/entities/VotingHistory" },
+      "description": "Voting history receipts showing voter email and voted person(s), readable by the owning voter and Super Admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Super Admin and Election Admin accounts with scoped permissions."
+    },
+    "/admin_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Pending invitations for Election Admins."
+    },
+    "/elections/{electionId}": {
+      "schema": { "$ref": "#/entities/Election" },
+      "description": "Elections with bilingual metadata and voting limits."
+    },
+    "/elections/{electionId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Voting categories scoped to a category-based election."
+    },
+    "/elections/{electionId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/Candidate" },
+      "description": "Candidates scoped to an election."
+    },
+    "/elections/{electionId}/eligibleVoters/{userId}": {
+      "schema": { "$ref": "#/entities/EligibleVoter" },
+      "description": "Voter eligibility whitelist/block overrides per election."
+    },
+    "/elections/{electionId}/participations/{userId}": {
+      "schema": { "$ref": "#/entities/Participation" },
+      "description": "Voter participation counter without candidate choice."
+    },
+    "/elections/{electionId}/ballots/{ballotId}": {
+      "schema": { "$ref": "#/entities/Ballot" },
+      "description": "Anonymous secret ballots keyed by random UUID."
+    },
+    "/elections/{electionId}/ballot_locks/{seq}": {
+      "schema": { "$ref": "#/entities/BallotLock" },
+      "description": "Unreadable write-once sequence lock linking each monotonic totalVotes step to one ballot without leaking ballotId."
+    },
+    "/elections/{electionId}/tallies/{candidateId}": {
+      "schema": { "$ref": "#/entities/Tally" },
+      "description": "Aggregate candidate vote counters."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable administrative audit logs."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global platform configuration."
+    }
+  }
+}

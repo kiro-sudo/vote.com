@@ -1,0 +1,6 @@
+{
+  "name": "Vote.com",
+  "description": "Secure, bilingual online voting platform with secret ballot privacy and granular role-based administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

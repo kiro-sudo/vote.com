@@ -1,0 +1,1156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives & Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedEmail() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'zzue8102002@gmail.com';
+    }
+
+    function hasAdminDoc() {
+      return isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function getAdminDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isActiveAdmin() {
+      return isBootstrappedSuperAdmin() || (hasAdminDoc() && getAdminDoc().status == 'active');
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (isActiveAdmin() && getAdminDoc().role == 'super_admin');
+    }
+
+    function hasAnyAdminPermission(permKey) {
+      return isSuperAdmin() || (
+        isActiveAdmin() &&
+        getAdminDoc().role == 'election_admin' &&
+        getAdminDoc().permissions[permKey] == true
+      );
+    }
+
+    function hasElectionPermission(electionId, permKey) {
+      return isSuperAdmin() || (
+        isActiveAdmin() &&
+        getAdminDoc().role == 'election_admin' &&
+        (electionId in getAdminDoc().assignedElectionIds) &&
+        getAdminDoc().permissions[permKey] == true
+      );
+    }
+
+    function isAssignedElectionAdmin(electionId) {
+      return isSuperAdmin() || (
+        isActiveAdmin() &&
+        getAdminDoc().role == 'election_admin' &&
+        (electionId in getAdminDoc().assignedElectionIds)
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Category-Based Voting Helpers (Zero Loops, Bounded O(1), Zero Extra Reads)
+    // -------------------------------------------------------------------------
+    function isCategoryModeElection(elec) {
+      return 'votingMode' in elec && elec.votingMode == 'category';
+    }
+
+    function isValidCategoryReqSlot(ids, reqs, idx) {
+      return !(ids.size() > idx) || (
+        ids[idx] is string &&
+        isValidId(ids[idx]) &&
+        reqs[ids[idx]] is int &&
+        reqs[ids[idx]] >= 1 &&
+        reqs[ids[idx]] <= 7
+      );
+    }
+
+    function sumCategoryRequirements(ids, reqs) {
+      return (ids.size() > 0 ? reqs[ids[0]] : 0) +
+        (ids.size() > 1 ? reqs[ids[1]] : 0) +
+        (ids.size() > 2 ? reqs[ids[2]] : 0) +
+        (ids.size() > 3 ? reqs[ids[3]] : 0) +
+        (ids.size() > 4 ? reqs[ids[4]] : 0) +
+        (ids.size() > 5 ? reqs[ids[5]] : 0) +
+        (ids.size() > 6 ? reqs[ids[6]] : 0);
+    }
+
+    function isValidCategoryElectionConfig(data) {
+      return 'categoryIds' in data &&
+        'categoryRequirements' in data &&
+        data.categoryIds is list &&
+        data.categoryIds.size() >= 1 &&
+        data.categoryIds.size() <= 7 &&
+        data.categoryIds.toSet().size() == data.categoryIds.size() &&
+        data.categoryIds[0] is string &&
+        isValidId(data.categoryIds[0]) &&
+        data.categoryRequirements is map &&
+        data.categoryRequirements.size() == data.categoryIds.size() &&
+        data.categoryRequirements.keys().hasAll(data.categoryIds) &&
+        data.categoryRequirements.keys().hasOnly(data.categoryIds) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 0) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 1) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 2) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 3) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 4) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 5) &&
+        isValidCategoryReqSlot(data.categoryIds, data.categoryRequirements, 6) &&
+        data.votingLimit is int &&
+        data.votingLimit >= 1 &&
+        data.votingLimit <= 7 &&
+        sumCategoryRequirements(data.categoryIds, data.categoryRequirements) == data.votingLimit;
+    }
+
+    function isVotingStructureUnchanged(inc, ext) {
+      return inc.votingLimit == ext.votingLimit &&
+        (!('votingMode' in ext)
+          ? (!('votingMode' in inc) || inc.votingMode == 'simple')
+          : ('votingMode' in inc && inc.votingMode == ext.votingMode)) &&
+        (!('categoryIds' in ext)
+          ? !('categoryIds' in inc)
+          : ('categoryIds' in inc && inc.categoryIds == ext.categoryIds)) &&
+        (!('categoryRequirements' in ext)
+          ? !('categoryRequirements' in inc)
+          : ('categoryRequirements' in inc && inc.categoryRequirements == ext.categoryRequirements));
+    }
+
+    function isValidCategorySlot(list, slotIdx) {
+      return !(list.size() > slotIdx) || (
+        list[slotIdx] is string &&
+        isValidId(list[slotIdx])
+      );
+    }
+
+    function isValidCategoryBucketByCid(elec, selections, allCandidateIds, cid) {
+      return selections[cid] is list &&
+        selections[cid].size() >= 1 &&
+        selections[cid].size() == elec.categoryRequirements[cid] &&
+        selections[cid].toSet().size() == selections[cid].size() &&
+        allCandidateIds.hasAll(selections[cid]) &&
+        isValidCategorySlot(selections[cid], 0) &&
+        isValidCategorySlot(selections[cid], 1) &&
+        isValidCategorySlot(selections[cid], 2) &&
+        isValidCategorySlot(selections[cid], 3) &&
+        isValidCategorySlot(selections[cid], 4) &&
+        isValidCategorySlot(selections[cid], 5) &&
+        isValidCategorySlot(selections[cid], 6);
+    }
+
+    function isValidCategoryBucket(elec, selections, allCandidateIds, idx) {
+      return !(elec.categoryIds.size() > idx) ||
+        isValidCategoryBucketByCid(elec, selections, allCandidateIds, elec.categoryIds[idx]);
+    }
+
+    function isValidCategorySelections(elec, selections, allCandidateIds) {
+      return isValidCategoryBucket(elec, selections, allCandidateIds, 0) &&
+        isValidCategoryBucket(elec, selections, allCandidateIds, 1) &&
+        isValidCategoryBucket(elec, selections, allCandidateIds, 2) &&
+        isValidCategoryBucket(elec, selections, allCandidateIds, 3) &&
+        isValidCategoryBucket(elec, selections, allCandidateIds, 4) &&
+        isValidCategoryBucket(elec, selections, allCandidateIds, 5) &&
+        isValidCategoryBucket(elec, selections, allCandidateIds, 6);
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidPermissionsMap(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'viewElection', 'editElection', 'manageCandidates', 'manageVoters',
+          'startVoting', 'stopVoting', 'viewResults', 'exportResults'
+        ]) &&
+        p.keys().hasOnly([
+          'viewElection', 'editElection', 'manageCandidates', 'manageVoters',
+          'startVoting', 'stopVoting', 'viewResults', 'exportResults'
+        ]) &&
+        p.viewElection is bool &&
+        p.editElection is bool &&
+        p.manageCandidates is bool &&
+        p.manageVoters is bool &&
+        p.startVoting is bool &&
+        p.stopVoting is bool &&
+        p.viewResults is bool &&
+        p.exportResults is bool;
+    }
+
+    function isValidAssignedElections(arr) {
+      return arr is list &&
+        arr.size() <= 50 &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 128));
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'emailVerified', 'authProvider',
+          'status', 'language', 'identityVerificationLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'emailVerified', 'authProvider',
+          'status', 'language', 'identityVerificationLevel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.emailVerified is bool &&
+        data.authProvider in ['password', 'google'] &&
+        data.status in ['active', 'disabled'] &&
+        data.language in ['en', 'my'] &&
+        data.identityVerificationLevel in ['email_verified', 'kyc_verified'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVotedCandidateItem(item) {
+      return item is map &&
+        item.keys().hasAll(['candidateId', 'candidateNameEn', 'candidateNameMy']) &&
+        item.keys().hasOnly([
+          'candidateId', 'candidateNameEn', 'candidateNameMy',
+          'categoryId', 'categoryNameEn', 'categoryNameMy'
+        ]) &&
+        item.candidateId is string && isValidId(item.candidateId) &&
+        item.candidateNameEn is string && item.candidateNameEn.size() >= 1 && item.candidateNameEn.size() <= 160 &&
+        item.candidateNameMy is string && item.candidateNameMy.size() >= 1 && item.candidateNameMy.size() <= 320 &&
+        (!('categoryId' in item) || (item.categoryId is string && isValidId(item.categoryId))) &&
+        (!('categoryNameEn' in item) || (item.categoryNameEn is string && item.categoryNameEn.size() >= 1 && item.categoryNameEn.size() <= 120)) &&
+        (!('categoryNameMy' in item) || (item.categoryNameMy is string && item.categoryNameMy.size() >= 1 && item.categoryNameMy.size() <= 240));
+    }
+
+    function isValidVotedCandidateSlot(items, idx) {
+      return !(items.size() > idx) || isValidVotedCandidateItem(items[idx]);
+    }
+
+    function isValidVotingHistory(data, userId, historyId) {
+      return data.keys().hasAll([
+          'historyId', 'voterUid', 'voterEmail', 'electionId',
+          'electionTitleEn', 'electionTitleMy', 'votingMode', 'votedCandidates', 'castAt'
+        ]) &&
+        data.keys().hasOnly([
+          'historyId', 'voterUid', 'voterEmail', 'electionId',
+          'electionTitleEn', 'electionTitleMy', 'votingMode', 'votedCandidates', 'castAt'
+        ]) &&
+        data.historyId is string && data.historyId == historyId && data.historyId.size() <= 128 &&
+        data.voterUid is string && data.voterUid == userId && data.voterUid.size() <= 128 &&
+        data.voterEmail is string && data.voterEmail.size() >= 3 && data.voterEmail.size() <= 160 &&
+        data.electionId is string && isValidId(data.electionId) &&
+        data.electionTitleEn is string && data.electionTitleEn.size() >= 1 && data.electionTitleEn.size() <= 200 &&
+        data.electionTitleMy is string && data.electionTitleMy.size() >= 1 && data.electionTitleMy.size() <= 400 &&
+        data.votingMode in ['simple', 'category'] &&
+        data.votedCandidates is list &&
+        data.votedCandidates.size() >= 1 &&
+        data.votedCandidates.size() <= 7 &&
+        isValidVotedCandidateSlot(data.votedCandidates, 0) &&
+        isValidVotedCandidateSlot(data.votedCandidates, 1) &&
+        isValidVotedCandidateSlot(data.votedCandidates, 2) &&
+        isValidVotedCandidateSlot(data.votedCandidates, 3) &&
+        isValidVotedCandidateSlot(data.votedCandidates, 4) &&
+        isValidVotedCandidateSlot(data.votedCandidates, 5) &&
+        isValidVotedCandidateSlot(data.votedCandidates, 6) &&
+        data.castAt is timestamp;
+    }
+
+    function isValidAdmin(data, adminId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'role', 'status',
+          'assignedElectionIds', 'permissions', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'role', 'status',
+          'assignedElectionIds', 'permissions', 'inviteId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == adminId && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.role in ['super_admin', 'election_admin'] &&
+        data.status in ['active', 'disabled'] &&
+        isValidAssignedElections(data.assignedElectionIds) &&
+        isValidPermissionsMap(data.permissions) &&
+        (!('inviteId' in data) || (data.inviteId is string && data.inviteId.size() <= 128)) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'inviteId', 'email', 'fullName', 'role', 'status',
+          'assignedElectionIds', 'permissions', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteId', 'email', 'fullName', 'role', 'status',
+          'assignedElectionIds', 'permissions', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteId is string && data.inviteId == inviteId && data.inviteId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.role == 'election_admin' &&
+        data.status in ['pending', 'accepted', 'revoked'] &&
+        isValidAssignedElections(data.assignedElectionIds) &&
+        isValidPermissionsMap(data.permissions) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidElection(data, electionId) {
+      return data.keys().hasAll([
+          'id', 'titleEn', 'titleMy', 'descriptionEn', 'descriptionMy', 'imageUrl',
+          'startAt', 'endAt', 'status', 'isPublished', 'votingLimit',
+          'eligibilityMode', 'totalVotes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'titleEn', 'titleMy', 'descriptionEn', 'descriptionMy', 'imageUrl',
+          'startAt', 'endAt', 'status', 'isPublished', 'votingLimit',
+          'votingMode', 'categoryIds', 'categoryRequirements',
+          'eligibilityMode', 'totalVotes', 'lastBallotId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == electionId && data.id.size() <= 128 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+        data.titleMy is string && data.titleMy.size() >= 1 && data.titleMy.size() <= 400 &&
+        data.descriptionEn is string && data.descriptionEn.size() <= 3000 &&
+        data.descriptionMy is string && data.descriptionMy.size() <= 5000 &&
+        data.imageUrl is string && data.imageUrl.size() <= 180000 &&
+        data.startAt is string && data.startAt.size() >= 10 && data.startAt.size() <= 40 &&
+        data.endAt is string && data.endAt.size() >= 10 && data.endAt.size() <= 40 &&
+        data.status in ['upcoming', 'active', 'ended'] &&
+        data.isPublished is bool &&
+        data.votingLimit is int && data.votingLimit >= 1 && data.votingLimit <= 50 &&
+        (!('votingMode' in data) || data.votingMode in ['simple', 'category']) &&
+        (
+          (!('votingMode' in data) || data.votingMode == 'simple')
+            ? (!('categoryIds' in data) && !('categoryRequirements' in data))
+            : isValidCategoryElectionConfig(data)
+        ) &&
+        data.eligibilityMode in ['all_verified', 'restricted'] &&
+        data.totalVotes is int && data.totalVotes >= 0 &&
+        (!('lastBallotId' in data) || (data.lastBallotId is string && isValidId(data.lastBallotId))) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data, electionId, categoryId) {
+      return data.keys().hasAll([
+          'id', 'electionId', 'nameEn', 'nameMy',
+          'requiredSelections', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'electionId', 'nameEn', 'nameMy',
+          'requiredSelections', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == categoryId && data.id.size() <= 128 &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.nameMy is string && data.nameMy.size() >= 1 && data.nameMy.size() <= 240 &&
+        data.requiredSelections is int && data.requiredSelections >= 1 && data.requiredSelections <= 7 &&
+        data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCandidate(data, electionId, candidateId) {
+      return data.keys().hasAll([
+          'id', 'electionId', 'nameEn', 'nameMy', 'descriptionEn', 'descriptionMy',
+          'photoUrl', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'electionId', 'nameEn', 'nameMy', 'descriptionEn', 'descriptionMy',
+          'photoUrl', 'displayOrder', 'categoryId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == candidateId && data.id.size() <= 128 &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 160 &&
+        data.nameMy is string && data.nameMy.size() >= 1 && data.nameMy.size() <= 320 &&
+        data.descriptionEn is string && data.descriptionEn.size() <= 2000 &&
+        data.descriptionMy is string && data.descriptionMy.size() <= 4000 &&
+        data.photoUrl is string && data.photoUrl.size() <= 180000 &&
+        data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+        (!('categoryId' in data) || (data.categoryId is string && isValidId(data.categoryId))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEligibleVoter(data, electionId, userId) {
+      return data.keys().hasAll(['userId', 'electionId', 'eligible', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'electionId', 'eligible', 'updatedBy', 'updatedAt']) &&
+        data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        data.eligible is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParticipation(data, electionId, userId) {
+      return data.keys().hasAll(['userId', 'electionId', 'voteCount', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'electionId', 'voteCount', 'categoryCounts', 'updatedAt']) &&
+        data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        data.voteCount is int && data.voteCount >= 1 && data.voteCount <= 50 &&
+        (!('categoryCounts' in data) || (data.categoryCounts is map && data.categoryCounts.size() >= 1 && data.categoryCounts.size() <= 7)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBallot(data, electionId, ballotId) {
+      return data.keys().hasAll(['ballotId', 'electionId', 'castAt']) &&
+        data.keys().hasOnly([
+          'ballotId', 'electionId', 'votingMode',
+          'candidateId', 'selections', 'allCandidateIds', 'castAt'
+        ]) &&
+        data.ballotId is string && data.ballotId == ballotId && data.ballotId.size() <= 128 &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        (!('votingMode' in data) || data.votingMode in ['simple', 'category']) &&
+        (!('candidateId' in data) || (data.candidateId is string && isValidId(data.candidateId))) &&
+        (!('selections' in data) || (data.selections is map && data.selections.size() >= 1 && data.selections.size() <= 7)) &&
+        (!('allCandidateIds' in data) || (data.allCandidateIds is list && data.allCandidateIds.size() >= 1 && data.allCandidateIds.size() <= 7 && data.allCandidateIds[0] is string)) &&
+        data.castAt is timestamp;
+    }
+
+    function isValidBallotLock(data, electionId, seq) {
+      return data.keys().hasAll(['seq', 'electionId', 'ballotId', 'createdAt']) &&
+        data.keys().hasOnly(['seq', 'electionId', 'ballotId', 'createdAt']) &&
+        data.seq is int &&
+        data.seq >= 1 &&
+        string(data.seq) == seq &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        data.ballotId is string && isValidId(data.ballotId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTally(data, electionId, candidateId) {
+      return data.keys().hasAll(['candidateId', 'electionId', 'voteCount', 'updatedAt']) &&
+        data.keys().hasOnly(['candidateId', 'electionId', 'voteCount', 'lastBallotId', 'categoryId', 'updatedAt']) &&
+        data.candidateId is string && data.candidateId == candidateId && data.candidateId.size() <= 128 &&
+        data.electionId is string && data.electionId == electionId && data.electionId.size() <= 128 &&
+        data.voteCount is int && data.voteCount >= 0 &&
+        (!('lastBallotId' in data) || (data.lastBallotId is string && isValidId(data.lastBallotId))) &&
+        (!('categoryId' in data) || (data.categoryId is string && isValidId(data.categoryId))) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'actorEmail', 'actorRole', 'action',
+          'targetType', 'targetId', 'details', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'actorUid', 'actorEmail', 'actorRole', 'action',
+          'targetType', 'targetId', 'electionId', 'details', 'createdAt'
+        ]) &&
+        data.id is string && data.id == logId && data.id.size() <= 128 &&
+        data.actorUid is string && data.actorUid == request.auth.uid && data.actorUid.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+        data.actorRole in ['super_admin', 'election_admin'] &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetType in ['election', 'candidate', 'user', 'admin', 'results', 'system'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        (!('electionId' in data) || (data.electionId is string && data.electionId.size() <= 128)) &&
+        data.details is string && data.details.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data, settingId) {
+      return data.keys().hasAll([
+          'id', 'platformName', 'defaultLanguage',
+          'maintenanceMode', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'platformName', 'defaultLanguage',
+          'maintenanceMode', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == settingId && data.id.size() <= 64 &&
+        data.platformName is string && data.platformName.size() >= 1 && data.platformName.size() <= 80 &&
+        data.defaultLanguage in ['en', 'my'] &&
+        data.maintenanceMode is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Voter Eligibility Helpers
+    // -------------------------------------------------------------------------
+    function isVoterActive() {
+      return isVerifiedEmail() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isUserEligibleForMode(electionId, electionDoc) {
+      let eligPath = /databases/$(database)/documents/elections/$(electionId)/eligibleVoters/$(request.auth.uid);
+      return electionDoc.isPublished == true &&
+        electionDoc.status == 'active' &&
+        (
+          (electionDoc.eligibilityMode == 'all_verified' &&
+            (!exists(eligPath) || get(eligPath).data.eligible == true)) ||
+          (electionDoc.eligibilityMode == 'restricted' &&
+            exists(eligPath) && get(eligPath).data.eligible == true)
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Secret Ballot Transaction Helpers (Single get() Binding + Acyclic DAG)
+    // -------------------------------------------------------------------------
+    function canCreateParticipation(electionId) {
+      let elec = get(/databases/$(database)/documents/elections/$(electionId)).data;
+      return isVoterActive() &&
+        isUserEligibleForMode(electionId, elec) && (
+          (!isCategoryModeElection(elec) &&
+            incoming().voteCount == 1 &&
+            !('categoryCounts' in incoming()) &&
+            incoming().voteCount <= elec.votingLimit) ||
+          (isCategoryModeElection(elec) &&
+            incoming().voteCount == elec.votingLimit &&
+            'categoryCounts' in incoming() &&
+            incoming().categoryCounts == elec.categoryRequirements)
+        );
+    }
+
+    function canUpdateParticipation(electionId) {
+      let elec = get(/databases/$(database)/documents/elections/$(electionId)).data;
+      return isVoterActive() &&
+        isUserEligibleForMode(electionId, elec) &&
+        !isCategoryModeElection(elec) &&
+        incoming().voteCount <= elec.votingLimit;
+    }
+
+    function isValidCategoryBallotPayload(elec, data) {
+      return 'votingMode' in data &&
+        data.votingMode == 'category' &&
+        !('candidateId' in data) &&
+        'selections' in data &&
+        'allCandidateIds' in data &&
+        data.selections.keys().hasAll(elec.categoryIds) &&
+        data.selections.keys().hasOnly(elec.categoryIds) &&
+        data.allCandidateIds.size() == elec.votingLimit &&
+        data.allCandidateIds.toSet().size() == data.allCandidateIds.size() &&
+        data.allCandidateIds == ([]
+          .concat(elec.categoryIds.size() > 0 ? data.selections[elec.categoryIds[0]] : [])
+          .concat(elec.categoryIds.size() > 1 ? data.selections[elec.categoryIds[1]] : [])
+          .concat(elec.categoryIds.size() > 2 ? data.selections[elec.categoryIds[2]] : [])
+          .concat(elec.categoryIds.size() > 3 ? data.selections[elec.categoryIds[3]] : [])
+          .concat(elec.categoryIds.size() > 4 ? data.selections[elec.categoryIds[4]] : [])
+          .concat(elec.categoryIds.size() > 5 ? data.selections[elec.categoryIds[5]] : [])
+          .concat(elec.categoryIds.size() > 6 ? data.selections[elec.categoryIds[6]] : [])) &&
+        isValidCategorySelections(elec, data.selections, data.allCandidateIds);
+    }
+
+    function canCreateBallot(electionId) {
+      let elec = get(/databases/$(database)/documents/elections/$(electionId)).data;
+      let partAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)/participations/$(request.auth.uid)).data;
+      return elec.isPublished == true &&
+        elec.status == 'active' &&
+        partAfter.userId == request.auth.uid &&
+        partAfter.electionId == electionId &&
+        partAfter.updatedAt == request.time && (
+          (!isCategoryModeElection(elec) &&
+            'candidateId' in incoming() &&
+            !('selections' in incoming()) &&
+            !('allCandidateIds' in incoming()) &&
+            partAfter.voteCount <= elec.votingLimit) ||
+          (isCategoryModeElection(elec) &&
+            isValidCategoryBallotPayload(elec, incoming()) &&
+            partAfter.voteCount == elec.votingLimit)
+        );
+    }
+
+    function canCreateBallotLock(electionId) {
+      let elec = get(/databases/$(database)/documents/elections/$(electionId)).data;
+      let isCat = isCategoryModeElection(elec);
+      let expectedDelta = isCat ? elec.votingLimit : 1;
+      let ballotPath = /databases/$(database)/documents/elections/$(electionId)/ballots/$(incoming().ballotId);
+      let ballotAfter = getAfter(ballotPath).data;
+      let partAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)/participations/$(request.auth.uid)).data;
+      return elec.isPublished == true &&
+        elec.status == 'active' &&
+        incoming().seq == elec.totalVotes + expectedDelta &&
+        !exists(ballotPath) &&
+        ballotAfter.ballotId == incoming().ballotId &&
+        ballotAfter.electionId == electionId &&
+        ballotAfter.castAt == request.time &&
+        partAfter.userId == request.auth.uid &&
+        partAfter.electionId == electionId &&
+        partAfter.updatedAt == request.time &&
+        (
+          !isCat
+            ? (!('votingMode' in ballotAfter) && 'candidateId' in ballotAfter && partAfter.voteCount <= elec.votingLimit)
+            : ('votingMode' in ballotAfter && ballotAfter.votingMode == 'category' && partAfter.voteCount == elec.votingLimit)
+        );
+    }
+
+    function canVoterUpdateElection(electionId, elec) {
+      let isCat = isCategoryModeElection(elec);
+      let expectedDelta = isCat ? elec.votingLimit : 1;
+      let nextTotal = elec.totalVotes + expectedDelta;
+      let nextTotalStr = string(nextTotal);
+      let partPath = /databases/$(database)/documents/elections/$(electionId)/participations/$(request.auth.uid);
+      let lockPath = /databases/$(database)/documents/elections/$(electionId)/ballot_locks/$(nextTotalStr);
+      return elec.isPublished == true &&
+        elec.status == 'active' &&
+        incoming().totalVotes == nextTotal &&
+        incoming().diff(elec).affectedKeys().hasOnly(['totalVotes', 'updatedAt']) &&
+        !exists(lockPath) &&
+        existsAfter(lockPath) &&
+        getAfter(partPath).data.voteCount <= elec.votingLimit &&
+        (
+          isCat
+            ? (!exists(partPath) &&
+                getAfter(partPath).data.voteCount == elec.votingLimit &&
+                getAfter(partPath).data.categoryCounts == elec.categoryRequirements)
+            : (
+                (!exists(partPath) && getAfter(partPath).data.voteCount == 1) ||
+                (exists(partPath) && getAfter(partPath).data.voteCount == get(partPath).data.voteCount + 1)
+              )
+        );
+    }
+
+    function isCandidateInCategoryBallotByCat(candidateId, categoryId, ballotAfter) {
+      return categoryId in ballotAfter.selections &&
+        candidateId in ballotAfter.selections[categoryId];
+    }
+
+    function resolveTallyCategoryId(electionId, candidateId, extTally) {
+      return 'categoryId' in extTally
+        ? extTally.categoryId
+        : get(/databases/$(database)/documents/elections/$(electionId)/candidates/$(candidateId)).data.categoryId;
+    }
+
+    function canVoterCreateTally(electionId, candidateId) {
+      let elecBefore = get(/databases/$(database)/documents/elections/$(electionId)).data;
+      let elecAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)).data;
+      let isCat = isCategoryModeElection(elecBefore);
+      let expectedDelta = isCat ? elecBefore.votingLimit : 1;
+      let seqStr = string(elecAfter.totalVotes);
+      let lockAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)/ballot_locks/$(seqStr)).data;
+      let ballotAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)/ballots/$(lockAfter.ballotId)).data;
+      return elecBefore.isPublished == true &&
+        elecBefore.status == 'active' &&
+        elecAfter.totalVotes == elecBefore.totalVotes + expectedDelta &&
+        lockAfter.electionId == electionId &&
+        lockAfter.seq == elecAfter.totalVotes &&
+        (
+          !isCat
+            ? ((!('votingMode' in ballotAfter) || ballotAfter.votingMode == 'simple') &&
+                ballotAfter.candidateId == candidateId &&
+                exists(/databases/$(database)/documents/elections/$(electionId)/candidates/$(candidateId)))
+            : ('votingMode' in ballotAfter &&
+                ballotAfter.votingMode == 'category' &&
+                isCandidateInCategoryBallotByCat(
+                  candidateId,
+                  get(/databases/$(database)/documents/elections/$(electionId)/candidates/$(candidateId)).data.categoryId,
+                  ballotAfter
+                ))
+        );
+    }
+
+    function canVoterUpdateTally(electionId, candidateId, extTally) {
+      let elecBefore = get(/databases/$(database)/documents/elections/$(electionId)).data;
+      let elecAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)).data;
+      let isCat = isCategoryModeElection(elecBefore);
+      let expectedDelta = isCat ? elecBefore.votingLimit : 1;
+      let seqStr = string(elecAfter.totalVotes);
+      let lockAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)/ballot_locks/$(seqStr)).data;
+      let ballotAfter = getAfter(/databases/$(database)/documents/elections/$(electionId)/ballots/$(lockAfter.ballotId)).data;
+      return elecBefore.isPublished == true &&
+        elecBefore.status == 'active' &&
+        elecAfter.totalVotes == elecBefore.totalVotes + expectedDelta &&
+        lockAfter.electionId == electionId &&
+        lockAfter.seq == elecAfter.totalVotes &&
+        (
+          !isCat
+            ? ((!('votingMode' in ballotAfter) || ballotAfter.votingMode == 'simple') &&
+                ballotAfter.candidateId == candidateId)
+            : ('votingMode' in ballotAfter &&
+                ballotAfter.votingMode == 'category' &&
+                isCandidateInCategoryBallotByCat(
+                  candidateId,
+                  resolveTallyCategoryId(electionId, candidateId, extTally),
+                  ballotAfter
+                ))
+        );
+    }
+
+    function canCreateVotingHistory(userId) {
+      let userDoc = get(/databases/$(database)/documents/users/$(userId)).data;
+      let elec = get(/databases/$(database)/documents/elections/$(incoming().electionId)).data;
+      let partAfter = getAfter(/databases/$(database)/documents/elections/$(incoming().electionId)/participations/$(userId)).data;
+      let isCat = isCategoryModeElection(elec);
+      return userDoc.status == 'active' &&
+        elec.isPublished == true &&
+        elec.status == 'active' &&
+        incoming().voterUid == request.auth.uid &&
+        request.auth.token.email is string &&
+        incoming().voterEmail.lower() == request.auth.token.email.lower() &&
+        incoming().electionTitleEn == elec.titleEn &&
+        incoming().electionTitleMy == elec.titleMy &&
+        (isCat ? incoming().votingMode == 'category' : incoming().votingMode == 'simple') &&
+        (isCat ? incoming().votedCandidates.size() == elec.votingLimit : incoming().votedCandidates.size() == 1) &&
+        partAfter.userId == userId &&
+        partAfter.electionId == incoming().electionId &&
+        partAfter.updatedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Connection check document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Users (PII isolated to owner & voter-management admins)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || hasAnyAdminPermission('manageVoters'));
+      allow list: if isVerifiedEmail() && (resource.data.uid == request.auth.uid || hasAnyAdminPermission('manageVoters'));
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().status == 'active' &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().emailVerified == true &&
+        incoming().identityVerificationLevel == 'email_verified' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (hasAnyAdminPermission('manageVoters') &&
+            userId != request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'identityVerificationLevel', 'updatedAt'])) ||
+          (isOwner(userId) &&
+            incoming().status == existing().status &&
+            incoming().email == existing().email &&
+            incoming().emailVerified == existing().emailVerified &&
+            incoming().authProvider == existing().authProvider &&
+            incoming().identityVerificationLevel == existing().identityVerificationLevel &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'language', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+
+      // Immutable Voting History Receipts (owner-only here; Super Admin reads via collectionGroup)
+      match /voting_history/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) &&
+          isOwner(userId) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isVerifiedEmail() &&
+          userId == request.auth.uid &&
+          resource.data.voterUid == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(historyId) &&
+          isOwner(userId) &&
+          isValidVotingHistory(incoming(), userId, historyId) &&
+          incoming().castAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
+          canCreateVotingHistory(userId);
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Administrators
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isSuperAdmin());
+      allow list: if isVerifiedEmail() && (resource.data.uid == request.auth.uid || isSuperAdmin());
+
+      allow create: if isValidId(adminId) &&
+        isValidAdmin(incoming(), adminId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (isBootstrappedSuperAdmin() && adminId == request.auth.uid && incoming().role == 'super_admin') ||
+          (isOwner(adminId) &&
+            'inviteId' in incoming() &&
+            isValidId(incoming().inviteId) &&
+            exists(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)) &&
+            get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.status == 'pending' &&
+            get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower() &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            incoming().role == 'election_admin' &&
+            incoming().status == 'active' &&
+            incoming().permissions == get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.permissions &&
+            incoming().assignedElectionIds == get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.assignedElectionIds &&
+            getAfter(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.status == 'accepted')
+        );
+
+      allow update: if isValidId(adminId) &&
+        isSuperAdmin() &&
+        isValidAdmin(incoming(), adminId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'role', 'status', 'assignedElectionIds', 'permissions', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(adminId) && isSuperAdmin() && adminId != request.auth.uid;
+    }
+
+    // Pending Admin Invites
+    match /admin_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (isSuperAdmin() || (isVerifiedEmail() && existing().email.lower() == request.auth.token.email.lower()));
+      allow list: if isVerifiedEmail() && (isSuperAdmin() || resource.data.email == request.auth.token.email);
+
+      allow create: if isValidId(inviteId) &&
+        isSuperAdmin() &&
+        isValidAdminInvite(incoming(), inviteId) &&
+        incoming().status == 'pending' &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(inviteId) &&
+        isValidAdminInvite(incoming(), inviteId) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().email == existing().email &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isSuperAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'status', 'assignedElectionIds', 'permissions', 'updatedAt'
+            ])) ||
+          (isVerifiedEmail() &&
+            existing().status == 'pending' &&
+            existing().email.lower() == request.auth.token.email.lower() &&
+            incoming().status == 'accepted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid)))
+        );
+
+      allow delete: if isValidId(inviteId) && isSuperAdmin();
+    }
+
+    // Elections
+    match /elections/{electionId} {
+      allow get: if isValidId(electionId) && (existing().isPublished == true || isAssignedElectionAdmin(electionId));
+      allow list: if resource.data.isPublished == true || isSuperAdmin() || (isActiveAdmin() && (resource.data.id in getAdminDoc().assignedElectionIds));
+
+      // Only Super Admin can create elections
+      allow create: if isValidId(electionId) &&
+        isSuperAdmin() &&
+        isValidElection(incoming(), electionId) &&
+        incoming().totalVotes == 0 &&
+        !('lastBallotId' in incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(electionId) &&
+        isValidElection(incoming(), electionId) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 3: Verified Eligible Voter casting Simple or Category ballot (synced via participations/{uid} & unreadable ballot_locks/{seq})
+          (isVerifiedEmail() && canVoterUpdateElection(electionId, existing())) ||
+          // Tier 1: Super Admin full election edit (structural changes locked once voting starts or votes cast)
+          (isSuperAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'titleEn', 'titleMy', 'descriptionEn', 'descriptionMy', 'imageUrl',
+              'startAt', 'endAt', 'status', 'isPublished', 'votingLimit',
+              'votingMode', 'categoryIds', 'categoryRequirements',
+              'eligibilityMode', 'updatedAt'
+            ]) &&
+            ((existing().status == 'upcoming' && existing().totalVotes == 0) ||
+              isVotingStructureUnchanged(incoming(), existing()))) ||
+          // Tier 2a: Election Admin editing election details (structural changes locked once voting starts or votes cast)
+          (hasElectionPermission(electionId, 'editElection') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'titleEn', 'titleMy', 'descriptionEn', 'descriptionMy', 'imageUrl',
+              'startAt', 'endAt', 'isPublished', 'votingLimit',
+              'votingMode', 'categoryIds', 'categoryRequirements',
+              'eligibilityMode', 'updatedAt'
+            ]) &&
+            ((existing().status == 'upcoming' && existing().totalVotes == 0) ||
+              isVotingStructureUnchanged(incoming(), existing()))) ||
+          // Tier 2b: Election Admin starting voting
+          (hasElectionPermission(electionId, 'startVoting') &&
+            existing().status != 'active' &&
+            incoming().status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Tier 2c: Election Admin stopping voting
+          (hasElectionPermission(electionId, 'stopVoting') &&
+            existing().status == 'active' &&
+            incoming().status == 'ended' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      // Only Super Admin can permanently delete elections
+      allow delete: if isValidId(electionId) && isSuperAdmin();
+
+      // Voting Categories subcollection (configured before voting begins)
+      match /categories/{categoryId} {
+        allow get: if isValidId(electionId) && isValidId(categoryId) && (
+          get(/databases/$(database)/documents/elections/$(electionId)).data.isPublished == true ||
+          isAssignedElectionAdmin(electionId)
+        );
+        allow list: if get(/databases/$(database)/documents/elections/$(electionId)).data.isPublished == true ||
+          isAssignedElectionAdmin(electionId);
+
+        allow create: if isValidId(electionId) && isValidId(categoryId) &&
+          hasElectionPermission(electionId, 'editElection') &&
+          isValidCategory(incoming(), electionId, categoryId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/elections/$(electionId)) &&
+          isCategoryModeElection(getAfter(/databases/$(database)/documents/elections/$(electionId)).data) &&
+          categoryId in getAfter(/databases/$(database)/documents/elections/$(electionId)).data.categoryIds &&
+          (!exists(/databases/$(database)/documents/elections/$(electionId)) || (
+            get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'upcoming' &&
+            get(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes == 0
+          ));
+
+        allow update: if isValidId(electionId) && isValidId(categoryId) &&
+          hasElectionPermission(electionId, 'editElection') &&
+          isValidCategory(incoming(), electionId, categoryId) &&
+          incoming().id == existing().id &&
+          incoming().electionId == existing().electionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nameEn', 'nameMy', 'requiredSelections', 'displayOrder', 'updatedAt'
+          ]) &&
+          exists(/databases/$(database)/documents/elections/$(electionId)) &&
+          get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'upcoming' &&
+          get(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes == 0 &&
+          isCategoryModeElection(getAfter(/databases/$(database)/documents/elections/$(electionId)).data) &&
+          categoryId in getAfter(/databases/$(database)/documents/elections/$(electionId)).data.categoryIds;
+
+        allow delete: if isValidId(electionId) && isValidId(categoryId) &&
+          hasElectionPermission(electionId, 'editElection') &&
+          exists(/databases/$(database)/documents/elections/$(electionId)) &&
+          get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'upcoming' &&
+          get(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes == 0;
+      }
+
+      // Candidates subcollection
+      match /candidates/{candidateId} {
+        allow get: if isValidId(electionId) && isValidId(candidateId) && (
+          get(/databases/$(database)/documents/elections/$(electionId)).data.isPublished == true ||
+          isAssignedElectionAdmin(electionId)
+        );
+        allow list: if get(/databases/$(database)/documents/elections/$(electionId)).data.isPublished == true ||
+          isAssignedElectionAdmin(electionId);
+
+        allow create: if isValidId(electionId) && isValidId(candidateId) &&
+          hasElectionPermission(electionId, 'manageCandidates') &&
+          exists(/databases/$(database)/documents/elections/$(electionId)) &&
+          isValidCandidate(incoming(), electionId, candidateId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/elections/$(electionId)/tallies/$(candidateId)) &&
+          (
+            !isCategoryModeElection(get(/databases/$(database)/documents/elections/$(electionId)).data) ||
+            (
+              'categoryId' in incoming() &&
+              incoming().categoryId in get(/databases/$(database)/documents/elections/$(electionId)).data.categoryIds &&
+              exists(/databases/$(database)/documents/elections/$(electionId)/categories/$(incoming().categoryId))
+            )
+          );
+
+        allow update: if isValidId(electionId) && isValidId(candidateId) &&
+          hasElectionPermission(electionId, 'manageCandidates') &&
+          isValidCandidate(incoming(), electionId, candidateId) &&
+          incoming().id == existing().id &&
+          incoming().electionId == existing().electionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nameEn', 'nameMy', 'descriptionEn', 'descriptionMy', 'photoUrl', 'displayOrder', 'categoryId', 'updatedAt'
+          ]) &&
+          (
+            !isCategoryModeElection(get(/databases/$(database)/documents/elections/$(electionId)).data) ||
+            (
+              'categoryId' in incoming() &&
+              incoming().categoryId in get(/databases/$(database)/documents/elections/$(electionId)).data.categoryIds &&
+              exists(/databases/$(database)/documents/elections/$(electionId)/categories/$(incoming().categoryId)) &&
+              (
+                (get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'upcoming' &&
+                  get(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes == 0) ||
+                ('categoryId' in existing() && incoming().categoryId == existing().categoryId)
+              )
+            )
+          );
+
+        allow delete: if isValidId(electionId) && isValidId(candidateId) &&
+          hasElectionPermission(electionId, 'manageCandidates');
+      }
+
+      // Eligible Voters subcollection
+      match /eligibleVoters/{userId} {
+        allow get: if isValidId(electionId) && isValidId(userId) &&
+          (isOwner(userId) || hasElectionPermission(electionId, 'manageVoters'));
+        allow list: if isVerifiedEmail() &&
+          (resource.data.userId == request.auth.uid || hasElectionPermission(electionId, 'manageVoters'));
+
+        allow create, update: if isValidId(electionId) && isValidId(userId) &&
+          hasElectionPermission(electionId, 'manageVoters') &&
+          exists(/databases/$(database)/documents/elections/$(electionId)) &&
+          isValidEligibleVoter(incoming(), electionId, userId) &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time;
+
+        allow delete: if isValidId(electionId) && isValidId(userId) &&
+          hasElectionPermission(electionId, 'manageVoters');
+      }
+
+      // Voter Participation Hub (NEVER stores candidateId or ballotId; enforces voter eligibility & quota)
+      match /participations/{userId} {
+        allow get: if isValidId(electionId) && isValidId(userId) &&
+          (isOwner(userId) || hasElectionPermission(electionId, 'viewResults') || hasElectionPermission(electionId, 'manageVoters'));
+        allow list: if isVerifiedEmail() &&
+          (resource.data.userId == request.auth.uid || hasElectionPermission(electionId, 'viewResults') || hasElectionPermission(electionId, 'manageVoters'));
+
+        allow create: if isValidId(electionId) && isValidId(userId) &&
+          isOwner(userId) &&
+          isValidParticipation(incoming(), electionId, userId) &&
+          incoming().updatedAt == request.time &&
+          canCreateParticipation(electionId);
+
+        allow update: if isValidId(electionId) && isValidId(userId) &&
+          isOwner(userId) &&
+          isValidParticipation(incoming(), electionId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().electionId == existing().electionId &&
+          incoming().voteCount == existing().voteCount + 1 &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['voteCount', 'updatedAt']) &&
+          canUpdateParticipation(electionId);
+
+        allow delete: if false;
+      }
+
+      // Anonymous Secret Ballots (write-once, zero voter IDs, unreadable from client)
+      match /ballots/{ballotId} {
+        allow read, update, delete: if false;
+
+        allow create: if isValidId(electionId) && isValidId(ballotId) &&
+          isVerifiedEmail() &&
+          isValidBallot(incoming(), electionId, ballotId) &&
+          incoming().castAt == request.time &&
+          canCreateBallot(electionId);
+      }
+
+      // Write-Once Unreadable Ballot Sequence Locks (eliminates public/admin lastBallotId correlation)
+      match /ballot_locks/{seq} {
+        allow read, update, delete: if false;
+
+        allow create: if isValidId(electionId) && isValidId(seq) &&
+          isVerifiedEmail() &&
+          isValidBallotLock(incoming(), electionId, seq) &&
+          incoming().createdAt == request.time &&
+          canCreateBallotLock(electionId);
+      }
+
+      // Aggregate Candidate Tallies (admin results only; anchored atomically to unreadable ballot_locks/{seq})
+      match /tallies/{candidateId} {
+        allow get: if isValidId(electionId) && isValidId(candidateId) &&
+          (hasElectionPermission(electionId, 'viewResults') || hasElectionPermission(electionId, 'exportResults'));
+        allow list: if hasElectionPermission(electionId, 'viewResults') || hasElectionPermission(electionId, 'exportResults');
+
+        allow create: if isValidId(electionId) && isValidId(candidateId) &&
+          isValidTally(incoming(), electionId, candidateId) &&
+          !('lastBallotId' in incoming()) &&
+          incoming().updatedAt == request.time && (
+            // Voter atomically creating tally at 1 (legacy candidate without pre-created tally)
+            (incoming().voteCount == 1 &&
+              !('categoryId' in incoming()) &&
+              isVerifiedEmail() &&
+              canVoterCreateTally(electionId, candidateId)) ||
+            // Admin initializing tally at 0 when creating candidate
+            (incoming().voteCount == 0 && hasElectionPermission(electionId, 'manageCandidates'))
+          );
+
+        allow update: if isValidId(electionId) && isValidId(candidateId) &&
+          isValidTally(incoming(), electionId, candidateId) &&
+          incoming().candidateId == existing().candidateId &&
+          incoming().electionId == existing().electionId &&
+          incoming().updatedAt == request.time && (
+            // Voter atomically incrementing tally by 1 alongside an unreadable ballot_locks/{seq} anchor
+            (isVerifiedEmail() &&
+              incoming().voteCount == existing().voteCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['candidateId', 'electionId', 'voteCount', 'updatedAt']) &&
+              canVoterUpdateTally(electionId, candidateId, existing())) ||
+            // Admin syncing candidate categoryId before voting starts
+            (hasElectionPermission(electionId, 'manageCandidates') &&
+              incoming().voteCount == existing().voteCount &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'updatedAt']) &&
+              exists(/databases/$(database)/documents/elections/$(electionId)) &&
+              get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'upcoming' &&
+              get(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes == 0)
+          );
+
+        allow delete: if isValidId(electionId) && isValidId(candidateId) &&
+          hasElectionPermission(electionId, 'manageCandidates');
+      }
+    }
+
+    // Immutable Administrative Audit Logs
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+
+      allow create: if isValidId(logId) &&
+        isActiveAdmin() &&
+        isValidAuditLog(incoming(), logId) &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // Super Admin CollectionGroup Access for Admin Panel Voter History
+    match /{path=**}/voting_history/{historyId} {
+      allow get, list: if isSuperAdmin();
+    }
+
+    // Global System Settings
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if false;
+
+      allow create, update: if isValidId(settingId) &&
+        isSuperAdmin() &&
+        isValidSystemSettings(incoming(), settingId) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+  }
+}
