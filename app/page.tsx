@@ -59,8 +59,9 @@ export default function HomePage() {
       userProfile?.status !== 'disabled'
   );
 
-  // Restore saved language preference & test Firestore connection on boot
+  // Restore saved language preference, test Firestore connection, and load public settings on boot
   useEffect(() => {
+    let cancelled = false;
     testConnection();
     const id = window.requestAnimationFrame(() => {
       const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
@@ -68,7 +69,22 @@ export default function HomePage() {
         setLanguage(saved);
       }
     });
-    return () => window.cancelAnimationFrame(id);
+    loadSystemSettings()
+      .then((sys) => {
+        if (!cancelled && sys) {
+          setSettings(sys);
+          if (!window.localStorage.getItem(LANG_STORAGE_KEY)) {
+            setLanguage(sys.defaultLanguage);
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore if global settings document has not been created yet
+      });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(id);
+    };
   }, []);
 
   // Sync HTML lang attribute for proper Myanmar typography

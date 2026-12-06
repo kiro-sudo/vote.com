@@ -1,7 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Send } from 'lucide-react';
+import {
+  isValidTelegramUsernameInput,
+  normalizeTelegramUsername,
+  resolveTelegramSupport,
+} from '@/lib/config';
 import { getDictionary } from '@/lib/i18n';
 import { saveSystemSettings } from '@/lib/voting-service';
 import type { AdminRecord, Language, SystemSettingsRecord } from '@/lib/types';
@@ -17,29 +22,54 @@ interface SettingsViewProps {
 export function SettingsView({ language, admin, settings, onUpdated }: SettingsViewProps) {
   const t = getDictionary(language);
   const [subTab, setSubTab] = useState<'general' | 'activity'>('general');
-  const [platformName, setPlatformName] = useState(settings?.platformName || 'Vote.com');
-  const [defaultLanguage, setDefaultLanguage] = useState<Language>(
-    settings?.defaultLanguage || 'en'
-  );
-  const [maintenanceMode, setMaintenanceMode] = useState(settings?.maintenanceMode ?? false);
+  const [platformNameDraft, setPlatformNameDraft] = useState<string | null>(null);
+  const [supportTelegramDraft, setSupportTelegramDraft] = useState<string | null>(null);
+  const [defaultLanguageDraft, setDefaultLanguageDraft] = useState<Language | null>(null);
+  const [maintenanceModeDraft, setMaintenanceModeDraft] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const platformName = platformNameDraft ?? settings?.platformName ?? 'Vote.com';
+  const supportTelegram = supportTelegramDraft ?? settings?.supportTelegram ?? '';
+  const defaultLanguage = defaultLanguageDraft ?? settings?.defaultLanguage ?? 'en';
+  const maintenanceMode = maintenanceModeDraft ?? settings?.maintenanceMode ?? false;
+
+  const previewTelegram = resolveTelegramSupport(
+    isValidTelegramUsernameInput(supportTelegram) ? supportTelegram : settings?.supportTelegram
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSavedMsg('');
+    setErrorMsg('');
+
+    if (!isValidTelegramUsernameInput(supportTelegram)) {
+      setErrorMsg(t.admin.invalidTelegramUsername);
+      return;
+    }
+
+    const normalized = normalizeTelegramUsername(supportTelegram);
+    const storedTelegram = normalized ? `@${normalized}` : '';
+
     setBusy(true);
     try {
       await saveSystemSettings(admin, {
         platformName,
         defaultLanguage,
         maintenanceMode,
+        supportTelegram: storedTelegram,
       });
+      setPlatformNameDraft(null);
+      setSupportTelegramDraft(null);
+      setDefaultLanguageDraft(null);
+      setMaintenanceModeDraft(null);
       onUpdated({
         id: 'global',
         platformName,
         defaultLanguage,
         maintenanceMode,
+        supportTelegram: storedTelegram,
         updatedBy: admin.uid,
       });
       setSavedMsg(t.admin.settingsSaved);
@@ -93,6 +123,13 @@ export function SettingsView({ language, admin, settings, onUpdated }: SettingsV
             </div>
           )}
 
+          {errorMsg && (
+            <div className="p-4 rounded-[14px] bg-[#FEE2E2] border border-[#F87171]/60 text-sm font-bold text-[#B91C1C] flex items-center gap-2.5">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           <div>
             <label className="block text-sm font-bold text-[#0F172A] mb-2">
               {t.admin.platformNameLabel}
@@ -102,9 +139,37 @@ export function SettingsView({ language, admin, settings, onUpdated }: SettingsV
               required
               maxLength={80}
               value={platformName}
-              onChange={(e) => setPlatformName(e.target.value)}
+              onChange={(e) => setPlatformNameDraft(e.target.value)}
               className="w-full min-h-[48px] px-4 py-2.5 text-base bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] rounded-[12px] focus:outline-none focus:border-[#3B82F6] focus:ring-4 focus:ring-[#DBEAFE]"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="support-telegram-input"
+              className="block text-sm font-bold text-[#0F172A] mb-2"
+            >
+              {t.admin.supportTelegramLabel}
+            </label>
+            <input
+              id="support-telegram-input"
+              type="text"
+              maxLength={64}
+              value={supportTelegram}
+              onChange={(e) => {
+                setSupportTelegramDraft(e.target.value);
+                if (errorMsg) setErrorMsg('');
+              }}
+              placeholder={t.admin.supportTelegramPlaceholder}
+              className="w-full min-h-[48px] px-4 py-2.5 text-base font-mono-num bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] rounded-[12px] focus:outline-none focus:border-[#3B82F6] focus:ring-4 focus:ring-[#DBEAFE]"
+            />
+            <p className="mt-2 text-xs leading-relaxed text-[#475569]">
+              {t.admin.supportTelegramHint}
+            </p>
+            <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-mono-num font-semibold text-[#3B82F6]">
+              <Send className="w-3.5 h-3.5 shrink-0" />
+              <span>{previewTelegram.url}</span>
+            </p>
           </div>
 
           <div>
@@ -113,7 +178,7 @@ export function SettingsView({ language, admin, settings, onUpdated }: SettingsV
             </label>
             <select
               value={defaultLanguage}
-              onChange={(e) => setDefaultLanguage(e.target.value as Language)}
+              onChange={(e) => setDefaultLanguageDraft(e.target.value as Language)}
               className="w-full sm:w-auto min-h-[48px] px-4 py-2.5 text-base bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] rounded-[12px] focus:outline-none focus:border-[#3B82F6] focus:ring-4 focus:ring-[#DBEAFE]"
             >
               <option value="en">English</option>
@@ -125,7 +190,7 @@ export function SettingsView({ language, admin, settings, onUpdated }: SettingsV
             <input
               type="checkbox"
               checked={maintenanceMode}
-              onChange={(e) => setMaintenanceMode(e.target.checked)}
+              onChange={(e) => setMaintenanceModeDraft(e.target.checked)}
               className="w-5 h-5 mt-0.5 rounded accent-[#3B82F6]"
             />
             <span className="text-base font-medium text-[#0F172A]">

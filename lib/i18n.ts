@@ -298,7 +298,7 @@ const en = {
         {
           heading: '7. Admin-Controlled Account Management, Deletion & Re-Registration',
           paragraphs: [
-            'Regular users cannot self-delete their own accounts from profile settings. All temporary account suspensions and permanent account deletions are performed by authorized administrators (with permanent deletion restricted exclusively to the Super Admin). You may request account deletion at any time by contacting the platform administrator via the support email below.',
+            'Regular users cannot self-delete their own accounts from profile settings. All temporary account suspensions and permanent account deletions are performed by authorized administrators (with permanent deletion restricted exclusively to the Super Admin). You may request account deletion at any time by contacting the platform administrator via the support Telegram listed below.',
             'Disabling an account temporarily prevents voting and protected access while preserving the authentication record, user profile, and election history so the account can be re-enabled later.',
             'Permanent account removal deletes personal profile data, per-election eligibility records, and any revoked admin permissions while preserving anonymized secret ballots and aggregate election vote totals. On environments with full Firebase Admin authentication deletion, a permanently deleted user may register again with the same email under a new user ID without automatically restoring prior profile details or admin roles, and the new user ID is treated as a fresh account per election eligibility rules (email verification confirms inbox ownership rather than lifetime one-human-one-vote). On the current Starter Tier project without Admin SDK authentication removal, Firestore profile data is removed immediately while Firebase Authentication credentials remain until upgraded to a user-owned Google Cloud project.',
           ],
@@ -336,18 +336,18 @@ const en = {
         {
           heading: '5. Contact',
           paragraphs: [
-            'Questions regarding these Terms of Service or election administration can be sent to the platform support email listed on the Contact & Support page.',
+            'Questions regarding these Terms of Service or election administration can be sent via the platform support Telegram username listed on the Contact & Support page.',
           ],
         },
       ],
     },
     contact: {
       title: 'Contact & Support',
-      subtitle: 'Reach the Vote.com platform administrator directly for help.',
-      emailCardTitle: 'Official Support Email',
-      emailCardBody:
-        'For email verification issues, voter eligibility questions, or account deletion requests, please email the platform owner directly:',
-      sendEmailBtn: 'Send Email',
+      subtitle: 'Reach the Vote.com platform administrator directly on Telegram for help.',
+      telegramCardTitle: 'Official Support Telegram',
+      telegramCardBody:
+        'For email verification issues, voter eligibility questions, or account deletion requests, please message the platform administrator directly on Telegram:',
+      openTelegramBtn: 'Message on Telegram',
       topicsTitle: 'How We Can Help',
       topics: [
         'Account deletion or profile update requests.',
@@ -551,6 +551,12 @@ const en = {
     settingsTabGeneral: 'General Settings',
     settingsTabActivity: 'Activity Log',
     platformNameLabel: 'Platform Name',
+    supportTelegramLabel: 'Support Telegram Username',
+    supportTelegramPlaceholder: '@VoteComSupport',
+    supportTelegramHint:
+      'Shown in Contact & Support and the footer (5–32 letters, numbers, or underscores; leave blank to use default).',
+    invalidTelegramUsername:
+      'Please enter a valid Telegram username (5–32 letters, numbers, or underscores, e.g. @VoteComSupport).',
     defaultLanguageLabel: 'Default Language',
     maintenanceModeLabel: 'Maintenance Mode (Temporarily pause public voting)',
     saveSettingsBtn: 'Save Settings',
@@ -941,7 +947,7 @@ const my: typeof en = {
         {
           heading: '၇။ စီမံခန့်ခွဲသူ ထိန်းချုပ်သည့် အကောင့်စီမံမှု၊ ဖျက်သိမ်းခြင်းနှင့် ပြန်လည်စာရင်းသွင်းခြင်း မူဝါဒ',
           paragraphs: [
-            'သာမန်အသုံးပြုသူများသည် မိမိတို့၏ အကောင့်ကို ကိုယ်တိုင် ဖျက်သိမ်းနိုင်ခြင်း မရှိပါ။ အကောင့်ယာယီပိတ်သိမ်းခြင်းနှင့် အပြီးအပိုင်ဖျက်သိမ်းခြင်းများကို ခွင့်ပြုထားသော စီမံခန့်ခွဲသူများကသာ ဆောင်ရွက်နိုင်ပြီး အပြီးအပိုင်ဖျက်သိမ်းမှုကို စူပါ အက်ဒမင်တစ်ဦးတည်းသာ ပြုလုပ်နိုင်ပါသည်။ အကောင့်ဖျက်သိမ်းလိုပါက အောက်ပါ ပံ့ပိုးကူညီရေး အီးမေးလ်သို့ ဆက်သွယ်တောင်းဆိုနိုင်ပါသည်။',
+            'သာမန်အသုံးပြုသူများသည် မိမိတို့၏ အကောင့်ကို ကိုယ်တိုင် ဖျက်သိမ်းနိုင်ခြင်း မရှိပါ။ အကောင့်ယာယီပိတ်သိမ်းခြင်းနှင့် အပြီးအပိုင်ဖျက်သိမ်းခြင်းများကို ခွင့်ပြုထားသော စီမံခန့်ခွဲသူများကသာ ဆောင်ရွက်နိုင်ပြီး အပြီးအပိုင်ဖျက်သိမ်းမှုကို စူပါ အက်ဒမင်တစ်ဦးတည်းသာ ပြုလုပ်နိုင်ပါသည်။ အကောင့်ဖျက်သိမ်းလိုပါက အောက်ပါ ပံ့ပိုးကူညီရေး Telegram အကောင့်သို့ ဆက်သွယ်တောင်းဆိုနိုင်ပါသည်။',
             'အကောင့်ကို ယာယီပိတ်ထားသည့်အခါ မဲပေးခြင်းနှင့် ကာကွယ်ထားသော ဝန်ဆောင်မှုများကို ယာယီတားမြစ်ထားသော်လည်း အထောက်အထားအကောင့်၊ ကိုယ်ရေးအချက်အလက်နှင့် မဲပေးမှုမှတ်တမ်းများကို ဆက်လက်ထိန်းသိမ်းထားပြီး နောင်တွင် ပြန်လည်ဖွင့်လှစ်နိုင်ပါသည်။',
             'အကောင့်ကို အပြီးအပိုင် ဖယ်ရှားသည့်အခါ ကိုယ်ရေးအချက်အလက်များ၊ မဲပေးခွင့်မှတ်တမ်းများနှင့် အက်ဒမင်ခွင့်ပြုချက်များကို ဖယ်ရှားပြီး အမည်မသိ မဲလက်မှတ်များနှင့် စုစုပေါင်းမဲရလဒ်များကိုမူ မထိခိုက်စေဘဲ ထိန်းသိမ်းထားပါသည်။ Firebase Admin SDK ဖြင့် Authentication ပါ အပြီးအပိုင် ဖျက်သိမ်းနိုင်သော ပတ်ဝန်းကျင်တွင် တူညီသော အီးမေးလ်ဖြင့် User ID အသစ်တစ်ခုအဖြစ် ပြန်လည်စာရင်းသွင်းနိုင်ပြီး ယခင်အချက်အလက်နှင့် အက်ဒမင်ခွင့်ပြုချက်များ အလိုအလျောက် ပြန်မရရှိပါ (အီးမေးလ်အတည်ပြုမှုသည် အီးမေးလ်ပိုင်ဆိုင်မှုကိုသာ အတည်ပြုခြင်းဖြစ်ပြီး တစ်ဦးလျှင် တစ်သက်တာ တစ်ကြိမ်သာဟု အာမမခံပါ)။ လက်ရှိ Starter Tier ပတ်ဝန်းကျင်တွင် Firestore ပရိုဖိုင်အချက်အလက်ကို ချက်ချင်းဖယ်ရှားပေးသော်လည်း Firebase Authentication မှတ်တမ်းဖယ်ရှားရန် User-owned Google Cloud ပရောဂျက်သို့ အဆင့်မြှင့်တင်ရန် လိုအပ်ပါသည်။',
           ],
@@ -979,18 +985,18 @@ const my: typeof en = {
         {
           heading: '၅။ ဆက်သွယ်ရန်',
           paragraphs: [
-            'ဝန်ဆောင်မှု စည်းမျဉ်းများနှင့် ပတ်သက်၍ မေးမြန်းလိုပါက ဆက်သွယ်ရန်နှင့် အကူအညီ စာမျက်နှာရှိ အီးမေးလ်သို့ ဆက်သွယ်နိုင်ပါသည်။',
+            'ဝန်ဆောင်မှု စည်းမျဉ်းများနှင့် ပတ်သက်၍ မေးမြန်းလိုပါက ဆက်သွယ်ရန်နှင့် အကူအညီ စာမျက်နှာရှိ Telegram အကောင့်သို့ ဆက်သွယ်နိုင်ပါသည်။',
           ],
         },
       ],
     },
     contact: {
       title: 'ဆက်သွယ်ရန်နှင့် အကူအညီ',
-      subtitle: 'အကူအညီလိုအပ်ပါက Vote.com ပလက်ဖောင်း စီမံခန့်ခွဲသူထံ တိုက်ရိုက် ဆက်သွယ်ပါ။',
-      emailCardTitle: 'တရားဝင် ပံ့ပိုးကူညီရေး အီးမေးလ်',
-      emailCardBody:
-        'အီးမေးလ် အတည်ပြုမှု အခက်အခဲများ၊ မဲပေးခွင့်ဆိုင်ရာ မေးခွန်းများ သို့မဟုတ် အကောင့်ဖျက်သိမ်းရန် တောင်းဆိုလိုပါက ပလက်ဖောင်းပိုင်ရှင်ထံ တိုက်ရိုက် အီးမေးလ်ပို့နိုင်ပါသည်:',
-      sendEmailBtn: 'အီးမေးလ် ပေးပို့ရန်',
+      subtitle: 'အကူအညီလိုအပ်ပါက Vote.com ပလက်ဖောင်း စီမံခန့်ခွဲသူထံ Telegram မှတစ်ဆင့် တိုက်ရိုက် ဆက်သွယ်ပါ။',
+      telegramCardTitle: 'တရားဝင် ပံ့ပိုးကူညီရေး Telegram',
+      telegramCardBody:
+        'အီးမေးလ် အတည်ပြုမှု အခက်အခဲများ၊ မဲပေးခွင့်ဆိုင်ရာ မေးခွန်းများ သို့မဟုတ် အကောင့်ဖျက်သိမ်းရန် တောင်းဆိုလိုပါက ပလက်ဖောင်း စီမံခန့်ခွဲသူထံ Telegram မှတစ်ဆင့် တိုက်ရိုက် ဆက်သွယ်နိုင်ပါသည်:',
+      openTelegramBtn: 'Telegram ဖြင့် ဆက်သွယ်ရန်',
       topicsTitle: 'ကူညီဆောင်ရွက်ပေးနိုင်သည့် ကိစ္စရပ်များ',
       topics: [
         'အကောင့်ဖျက်သိမ်းခြင်း သို့မဟုတ် ကိုယ်ရေးအချက်အလက် ပြင်ဆင်ခြင်း။',
@@ -1195,6 +1201,12 @@ const my: typeof en = {
     settingsTabGeneral: 'အထွေထွေ ဆက်တင်',
     settingsTabActivity: 'လုပ်ဆောင်မှု မှတ်တမ်း',
     platformNameLabel: 'ပလက်ဖောင်း အမည်',
+    supportTelegramLabel: 'ပံ့ပိုးကူညီရေး Telegram အသုံးပြုသူအမည်',
+    supportTelegramPlaceholder: '@VoteComSupport',
+    supportTelegramHint:
+      'ဆက်သွယ်ရန် စာမျက်နှာနှင့် ဝဘ်ဆိုဒ်အောက်ခြေတွင် ဖော်ပြပါမည် (စာလုံး ၅–၃၂ လုံး၊ အင်္ဂလိပ်စာလုံး/ဂဏန်း/_ သာ; မူလအတိုင်းထားလိုပါက အလွတ်ထားပါ)။',
+    invalidTelegramUsername:
+      'မှန်ကန်သော Telegram အသုံးပြုသူအမည် ထည့်သွင်းပါ (စာလုံး ၅–၃၂ လုံး၊ ဥပမာ @VoteComSupport)။',
     defaultLanguageLabel: 'မူလ ဘာသာစကား',
     maintenanceModeLabel: 'ပြုပြင်ထိန်းသိမ်းမှု စနစ် (မဲပေးမှု ယာယီရပ်နားရန်)',
     saveSettingsBtn: 'ဆက်တင် သိမ်းဆည်းရန်',

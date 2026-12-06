@@ -563,6 +563,19 @@ export function verifyCategoryVotingRulesContracts(rulesSource: string): {
   }
   checks.push('voting_history enforces owner + Super Admin reads, no updates, Super-Admin-only account-purge delete, and atomic participation sync');
 
+  const settingsFn = extractFunctionBody(rulesSource, 'isValidSystemSettings');
+  const settingsBlockStart = rulesSource.indexOf('match /system_settings/{settingId}');
+  const settingsBlock = rulesSource.slice(settingsBlockStart);
+  if (
+    !settingsFn.includes("'supportTelegram'") ||
+    !settingsBlock.includes("allow get: if isValidId(settingId) && (settingId == 'global' || isSignedIn());") ||
+    !settingsBlock.includes('allow list: if false;') ||
+    !settingsBlock.includes('isSuperAdmin()')
+  ) {
+    throw new Error('SystemSettings rule violation: must allow public get on global, deny list, validate supportTelegram, and restrict writes to isSuperAdmin().');
+  }
+  checks.push('system_settings allows public global get, denies list, validates supportTelegram, and restricts writes to Super Admin');
+
   return { passed: true, checks };
 }
 

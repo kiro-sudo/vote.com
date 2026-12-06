@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import { Send } from 'lucide-react';
+import { resolveTelegramSupport } from '@/lib/config';
 import { getDictionary } from '@/lib/i18n';
-import { SUPPORT_EMAIL } from '@/lib/config';
 import type { Language } from '@/lib/types';
 
 interface PublicFooterProps {
   language: Language;
   platformName?: string;
+  supportTelegram?: string;
   onGoElections?: () => void;
   onGoAccount?: () => void;
 }
@@ -15,10 +17,12 @@ interface PublicFooterProps {
 export function PublicFooter({
   language,
   platformName,
+  supportTelegram,
   onGoElections,
   onGoAccount,
 }: PublicFooterProps) {
   const t = getDictionary(language);
+  const telegram = resolveTelegramSupport(supportTelegram);
 
   return (
     <footer className="bg-[#F8FAFC] border-t border-[#E2E8F0] mt-auto">
@@ -75,10 +79,13 @@ export function PublicFooter({
             © {new Date().getFullYear()} {platformName || t.brand}
           </span>
           <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            className="text-[#3B82F6] hover:text-[#1D4ED8] hover:underline transition-colors break-all font-mono-num"
+            href={telegram.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-[#3B82F6] hover:text-[#1D4ED8] hover:underline transition-colors break-all font-mono-num"
           >
-            {SUPPORT_EMAIL}
+            <Send className="w-4 h-4 shrink-0" />
+            <span>{telegram.handle}</span>
           </a>
         </div>
       </div>

@@ -12,6 +12,8 @@ interface TrustPageShellProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   activePath: '/about' | '/privacy' | '/terms' | '/voting-privacy' | '/contact' | '/user-guide';
+  platformName?: string;
+  supportTelegram?: string;
   children: React.ReactNode;
 }
 
@@ -19,6 +21,8 @@ export function TrustPageShell({
   language,
   onChangeLanguage,
   activePath,
+  platformName,
+  supportTelegram,
   children,
 }: TrustPageShellProps) {
   const t = getDictionary(language);
@@ -133,7 +137,11 @@ export function TrustPageShell({
         {children}
       </main>
 
-      <PublicFooter language={language} />
+      <PublicFooter
+        language={language}
+        platformName={platformName}
+        supportTelegram={supportTelegram}
+      />
     </div>
   );
 }

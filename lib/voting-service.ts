@@ -21,6 +21,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { normalizeTelegramUsername } from './config';
 import { handleFirestoreError, OperationType } from './firestore-errors';
 import { BOOTSTRAPPED_SUPER_ADMIN_EMAIL } from './i18n';
 import {
@@ -2112,7 +2113,6 @@ export function subscribeAuditLogs(onData: (logs: AuditLogRecord[]) => void): Un
 }
 
 export async function loadSystemSettings(): Promise<SystemSettingsRecord | null> {
-  if (!auth.currentUser) return null;
   const path = 'system_settings/global';
   try {
     const snap = await getDoc(doc(db, 'system_settings', 'global'));
@@ -2129,15 +2129,19 @@ export async function saveSystemSettings(
     platformName: string;
     defaultLanguage: Language;
     maintenanceMode: boolean;
+    supportTelegram?: string;
   }
 ): Promise<void> {
   const path = 'system_settings/global';
+  const normalizedTelegram = normalizeTelegramUsername(input.supportTelegram);
+  const storedTelegram = normalizedTelegram ? `@${normalizedTelegram}` : '';
   try {
     await setDoc(doc(db, 'system_settings', 'global'), {
       id: 'global',
       platformName: clampString(input.platformName || 'Vote.com', 80),
       defaultLanguage: input.defaultLanguage,
       maintenanceMode: input.maintenanceMode,
+      supportTelegram: clampString(storedTelegram, 64),
       updatedBy: actor.uid,
       updatedAt: serverTimestamp(),
     });
@@ -2148,7 +2152,7 @@ export async function saveSystemSettings(
       action: 'UPDATE_SYSTEM_SETTINGS',
       targetType: 'system',
       targetId: 'global',
-      details: `Updated system settings (maintenance=${input.maintenanceMode}, defaultLanguage=${input.defaultLanguage})`,
+      details: `Updated system settings (maintenance=${input.maintenanceMode}, defaultLanguage=${input.defaultLanguage}, telegram=${storedTelegram || 'default'})`,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

@@ -189,6 +189,7 @@ export interface SystemSettingsRecord {
   platformName: string;
   defaultLanguage: Language;
   maintenanceMode: boolean;
+  supportTelegram?: string;
   updatedBy: string;
   updatedAt?: unknown;
 }

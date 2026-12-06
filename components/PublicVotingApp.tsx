@@ -1570,6 +1570,7 @@ export function PublicVotingApp({
       <PublicFooter
         language={language}
         platformName={settings?.platformName}
+        supportTelegram={settings?.supportTelegram}
         onGoElections={goToElections}
         onGoAccount={goToAccount}
       />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Archive,
@@ -12,14 +12,16 @@ import {
   FileText,
   Info,
   Lock,
-  Mail,
   Scale,
+  Send,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 import { useLanguagePreference } from '@/hooks/use-language';
 import { getDictionary } from '@/lib/i18n';
-import { SUPPORT_EMAIL } from '@/lib/config';
+import { resolveTelegramSupport } from '@/lib/config';
+import { loadSystemSettings } from '@/lib/voting-service';
+import type { SystemSettingsRecord } from '@/lib/types';
 import { SafeImage } from './SafeImage';
 import { TrustPageShell } from './TrustPageShell';
 
@@ -37,16 +39,34 @@ interface TrustPageContentProps {
 
 export function TrustPageContent({ page }: TrustPageContentProps) {
   const [language, setLanguage] = useLanguagePreference();
-  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedTelegram, setCopiedTelegram] = useState(false);
+  const [settings, setSettings] = useState<SystemSettingsRecord | null>(null);
   const t = getDictionary(language);
+  const telegram = resolveTelegramSupport(settings?.supportTelegram);
 
-  async function handleCopyEmail() {
+  useEffect(() => {
+    let cancelled = false;
+    loadSystemSettings()
+      .then((sys) => {
+        if (!cancelled && sys) {
+          setSettings(sys);
+        }
+      })
+      .catch(() => {
+        // Fallback to default support Telegram if settings not yet created
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleCopyTelegram() {
     try {
-      await navigator.clipboard.writeText(SUPPORT_EMAIL);
-      setCopiedEmail(true);
-      window.setTimeout(() => setCopiedEmail(false), 2000);
+      await navigator.clipboard.writeText(telegram.handle);
+      setCopiedTelegram(true);
+      window.setTimeout(() => setCopiedTelegram(false), 2000);
     } catch {
-      setCopiedEmail(false);
+      setCopiedTelegram(false);
     }
   }
 
@@ -57,6 +77,8 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
         language={language}
         onChangeLanguage={setLanguage}
         activePath={activePath}
+        platformName={settings?.platformName}
+        supportTelegram={settings?.supportTelegram}
       >
         <article className="space-y-8">
           <header className="skylearn-card p-6 sm:p-8">
@@ -148,6 +170,8 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
         language={language}
         onChangeLanguage={setLanguage}
         activePath={activePath}
+        platformName={settings?.platformName}
+        supportTelegram={settings?.supportTelegram}
       >
         <article className="space-y-8">
           <header className="skylearn-card p-6 sm:p-8">
@@ -204,12 +228,14 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
                 {t.trust.about.operatorBody}
               </p>
               <p className="text-base text-[#475569] pt-1">
-                {t.trust.contact.emailCardTitle}:{' '}
+                {t.trust.contact.telegramCardTitle}:{' '}
                 <a
-                  href={`mailto:${SUPPORT_EMAIL}`}
+                  href={telegram.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="font-semibold font-mono-num text-[#3B82F6] hover:text-[#1D4ED8] hover:underline break-all"
                 >
-                  {SUPPORT_EMAIL}
+                  {telegram.handle}
                 </a>
               </p>
             </div>
@@ -243,6 +269,8 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
         language={language}
         onChangeLanguage={setLanguage}
         activePath={activePath}
+        platformName={settings?.platformName}
+        supportTelegram={settings?.supportTelegram}
       >
         <article className="space-y-8">
           <header className="skylearn-card p-6 sm:p-8">
@@ -325,6 +353,8 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
         language={language}
         onChangeLanguage={setLanguage}
         activePath={activePath}
+        platformName={settings?.platformName}
+        supportTelegram={settings?.supportTelegram}
       >
         <article className="space-y-8">
           <header className="skylearn-card p-6 sm:p-8">
@@ -359,12 +389,14 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
 
           <section className="skylearn-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="text-base text-[#475569]">
-              <span className="font-semibold text-[#0F172A]">{t.trust.contact.emailCardTitle}: </span>
+              <span className="font-semibold text-[#0F172A]">{t.trust.contact.telegramCardTitle}: </span>
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={telegram.url}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="font-semibold font-mono-num text-[#3B82F6] hover:underline break-all"
               >
-                {SUPPORT_EMAIL}
+                {telegram.handle}
               </a>
             </div>
             <Link
@@ -386,6 +418,8 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
         language={language}
         onChangeLanguage={setLanguage}
         activePath={activePath}
+        platformName={settings?.platformName}
+        supportTelegram={settings?.supportTelegram}
       >
         <article className="space-y-8">
           <header className="skylearn-card p-6 sm:p-8">
@@ -428,11 +462,13 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
       language={language}
       onChangeLanguage={setLanguage}
       activePath={activePath}
+      platformName={settings?.platformName}
+      supportTelegram={settings?.supportTelegram}
     >
       <article className="space-y-8">
         <header className="skylearn-card p-6 sm:p-8">
           <div className="w-14 h-14 rounded-2xl bg-[#DBEAFE] border border-[#E2E8F0] text-[#3B82F6] flex items-center justify-center mb-5">
-            <Mail className="w-7 h-7" />
+            <Send className="w-7 h-7" />
           </div>
           <h1 className="font-display text-[32px] leading-[40px] sm:text-[40px] sm:leading-[48px] font-bold text-[#0F172A] mb-3">
             {t.trust.contact.title}
@@ -445,36 +481,38 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
         <section className="skylearn-card p-6 sm:p-8 space-y-5">
           <div>
             <h2 className="font-display text-[24px] leading-[32px] font-semibold text-[#0F172A] mb-2">
-              {t.trust.contact.emailCardTitle}
+              {t.trust.contact.telegramCardTitle}
             </h2>
             <p className="text-base leading-[26px] text-[#475569]">
-              {t.trust.contact.emailCardBody}
+              {t.trust.contact.telegramCardBody}
             </p>
           </div>
 
           <div className="bg-[#F1F5F9] border border-[#E2E8F0] rounded-[16px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <span className="text-base font-mono-num font-semibold text-[#0F172A] break-all">
-              {SUPPORT_EMAIL}
+              {telegram.handle}
             </span>
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <button
                 type="button"
-                onClick={handleCopyEmail}
-                className="min-h-[56px] inline-flex items-center gap-2 px-4 py-2.5 text-base font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F8FAFC] rounded-[16px] transition-colors"
+                onClick={handleCopyTelegram}
+                className="min-h-[56px] inline-flex items-center gap-2 px-4 py-2.5 text-base font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F8FAFC] rounded-[16px] transition-colors cursor-pointer"
               >
-                {copiedEmail ? (
+                {copiedTelegram ? (
                   <Check className="w-5 h-5 text-[#16A34A]" />
                 ) : (
                   <Copy className="w-5 h-5 text-[#3B82F6]" />
                 )}
-                {SUPPORT_EMAIL}
+                {telegram.handle}
               </button>
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={telegram.url}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="skylearn-btn-primary min-h-[56px] inline-flex items-center gap-2 px-6 py-2.5 text-base font-semibold"
               >
-                <Mail className="w-5 h-5" />
-                {t.trust.contact.sendEmailBtn}
+                <Send className="w-5 h-5" />
+                {t.trust.contact.openTelegramBtn}
               </a>
             </div>
           </div>
