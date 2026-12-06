@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Archive,
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
@@ -19,9 +20,16 @@ import {
 import { useLanguagePreference } from '@/hooks/use-language';
 import { getDictionary } from '@/lib/i18n';
 import { SUPPORT_EMAIL } from '@/lib/config';
+import { SafeImage } from './SafeImage';
 import { TrustPageShell } from './TrustPageShell';
 
-export type TrustPageKind = 'about' | 'voting-privacy' | 'privacy' | 'terms' | 'contact';
+export type TrustPageKind =
+  | 'about'
+  | 'voting-privacy'
+  | 'privacy'
+  | 'terms'
+  | 'contact'
+  | 'user-guide';
 
 interface TrustPageContentProps {
   page: TrustPageKind;
@@ -40,6 +48,97 @@ export function TrustPageContent({ page }: TrustPageContentProps) {
     } catch {
       setCopiedEmail(false);
     }
+  }
+
+  if (page === 'user-guide') {
+    const activePath = '/user-guide' as const;
+    return (
+      <TrustPageShell
+        language={language}
+        onChangeLanguage={setLanguage}
+        activePath={activePath}
+      >
+        <article className="space-y-8">
+          <header className="skylearn-card p-6 sm:p-8">
+            <div className="w-14 h-14 rounded-2xl bg-[#DBEAFE] border border-[#E2E8F0] text-[#3B82F6] flex items-center justify-center mb-5">
+              <BookOpen className="w-7 h-7" />
+            </div>
+            <h1 className="font-display text-[32px] leading-[40px] sm:text-[40px] sm:leading-[48px] font-bold text-[#0F172A] mb-3">
+              {t.userGuide.pageTitle}
+            </h1>
+            <p className="text-[18px] leading-[28px] text-[#475569] max-w-3xl">
+              {t.userGuide.pageSubtitle}
+            </p>
+          </header>
+
+          <div className="space-y-6">
+            {t.userGuide.sections.map((section) => (
+              <section
+                key={section.stepBadge}
+                className="skylearn-card skylearn-card-interactive p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-6 items-center"
+              >
+                <div className="md:col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-[18px] p-2 overflow-hidden">
+                  <SafeImage
+                    src={section.imageSrc}
+                    alt={section.imageAlt}
+                    kind="election"
+                    className="w-full h-auto aspect-[4/3] object-contain rounded-[12px]"
+                  />
+                </div>
+                <div className="md:col-span-7 space-y-3.5">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#DBEAFE] text-[#1D4ED8] text-sm font-bold font-mono-num">
+                    {section.stepBadge}
+                  </span>
+                  <h2 className="font-display text-[24px] leading-[32px] font-bold text-[#0F172A]">
+                    {section.heading}
+                  </h2>
+                  <p className="font-reading text-[18px] leading-[28px] text-[#475569]">
+                    {section.description}
+                  </p>
+                  <ul className="space-y-2.5 pt-1">
+                    {section.points.map((point) => (
+                      <li
+                        key={point}
+                        className="flex items-start gap-3 text-base leading-[24px] text-[#0F172A]"
+                      >
+                        <CheckCircle2 className="w-5 h-5 text-[#22C55E] shrink-0 mt-0.5" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            ))}
+          </div>
+
+          <section className="skylearn-card p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1.5 max-w-xl">
+              <h2 className="font-display text-[24px] leading-[32px] font-bold text-[#0F172A]">
+                {t.userGuide.ctaTitle}
+              </h2>
+              <p className="text-base leading-[24px] text-[#475569]">
+                {t.userGuide.ctaBody}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+              <Link
+                href="/?view=account"
+                className="min-h-[56px] inline-flex items-center justify-center gap-2 px-5 py-3 text-base font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded-[16px] transition-colors whitespace-nowrap"
+              >
+                {t.userGuide.ctaAccountBtn}
+              </Link>
+              <Link
+                href="/"
+                className="skylearn-btn-primary min-h-[56px] inline-flex items-center justify-center gap-2 px-6 py-3 text-base font-semibold whitespace-nowrap"
+              >
+                <span>{t.userGuide.ctaElectionsBtn}</span>
+                <ArrowRight className="w-5 h-5" />
+              </Link>
+            </div>
+          </section>
+        </article>
+      </TrustPageShell>
+    );
   }
 
   if (page === 'about') {

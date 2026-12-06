@@ -38,6 +38,7 @@ import type {
   Language,
   VotingMode,
 } from '@/lib/types';
+import { SafeImage } from '../SafeImage';
 
 interface ElectionManagerProps {
   language: Language;
@@ -249,6 +250,7 @@ export function ElectionManager({ language, admin, elections }: ElectionManagerP
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Image upload failed.');
     } finally {
+      e.target.value = '';
       setUploading(false);
     }
   }
@@ -837,7 +839,7 @@ export function ElectionManager({ language, admin, elections }: ElectionManagerP
                 {uploading ? t.common.loading : t.admin.uploadImageBtn}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/webp,image/jpeg,image/png,image/avif,image/gif"
                   onChange={handleImageFile}
                   className="hidden"
                 />
@@ -850,6 +852,33 @@ export function ElectionManager({ language, admin, elections }: ElectionManagerP
                 className="flex-1 min-h-[48px] px-4 py-2.5 text-base bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] placeholder:text-[#94A3B8] rounded-[12px] focus:outline-none focus:border-[#3B82F6] focus:ring-4 focus:ring-[#DBEAFE]"
               />
             </div>
+            <p className="text-xs text-[#475569]">{t.admin.webpFormatHint}</p>
+            {form.imageUrl && (
+              <div className="flex items-center gap-3 p-3 bg-[#FFFFFF] border border-[#E2E8F0] rounded-[14px]">
+                <div className="w-32 h-20 rounded-[10px] overflow-hidden bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0">
+                  <SafeImage
+                    src={form.imageUrl}
+                    alt={form.titleEn || t.admin.imageLabel}
+                    kind="election"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-xs font-bold font-mono-num">
+                    {form.imageUrl.startsWith('data:image/webp') || form.imageUrl.includes('.webp')
+                      ? 'WebP'
+                      : 'Image'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, imageUrl: '' }))}
+                  className="min-h-[40px] px-3 py-1.5 text-xs font-bold text-[#B91C1C] bg-[#FEE2E2] hover:bg-[#FECACA] rounded-[10px] cursor-pointer shrink-0"
+                >
+                  {t.admin.removePhotoBtn}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">

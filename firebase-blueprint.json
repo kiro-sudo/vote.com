@@ -774,7 +774,7 @@
     },
     "/users/{userId}/voting_history/{historyId}": {
       "schema": { "$ref": "#/entities/VotingHistory" },
-      "description": "Voting history receipts showing voter email and voted person(s), readable by the owning voter and Super Admin."
+      "description": "Voting history receipts showing voter email and voted person(s), readable by the owning voter and Super Admin, and purged by Super Admin when permanently deleting the user account."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/Admin" },

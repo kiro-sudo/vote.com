@@ -230,7 +230,7 @@ export function VoterManager({ language, admin, elections }: VoterManagerProps) 
       setConfirmDeleteUser(null);
       setDeleteAcknowledged(false);
       if (detailUser?.uid === target.uid) setDetailUser(null);
-      setFeedback({ type: 'success', message: `${t.admin.userDeletedSuccess} (${target.email})` });
+      setFeedback({ type: 'success', message: t.admin.userDeletedSuccess });
     } catch (err) {
       setFeedback({
         type: 'error',

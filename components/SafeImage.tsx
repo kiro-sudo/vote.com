@@ -18,7 +18,8 @@ export function SafeImage({
   kind = 'candidate',
   className = 'w-full h-full object-cover',
 }: SafeImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
 
   if (!src || failed) {
     const initials = (fallbackLabel || alt || '?')
@@ -30,7 +31,9 @@ export function SafeImage({
 
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#DBEAFE] border-b border-[#E2E8F0] text-[#475569] select-none ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#DBEAFE] border-b border-[#E2E8F0] text-[#475569] select-none ${
+          kind === 'election' ? 'w-full min-h-[140px] ' : ''
+        }${className}`}
         aria-label={alt}
       >
         {kind === 'candidate' ? (
@@ -53,7 +56,7 @@ export function SafeImage({
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className={className}
     />
   );

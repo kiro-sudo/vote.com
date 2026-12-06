@@ -56,8 +56,8 @@ export const metadata: Metadata = {
   description:
     'Secure, bilingual online voting platform with secret ballot privacy and granular role-based administration.',
   icons: {
-    icon: '/votecom-logo.jpg',
-    apple: '/votecom-logo.jpg',
+    icon: '/votecom-logo.webp',
+    apple: '/votecom-logo.webp',
   },
   openGraph: {
     title: 'Vote.com — Secure Bilingual Online Voting Platform',

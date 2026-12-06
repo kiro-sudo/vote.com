@@ -282,10 +282,17 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
   },
   {
     id: 28,
-    name: 'Voting History Tampering / Delete Attempt',
+    name: 'Voting History Tampering Attempt',
     targetPath: 'users/voter_1/voting_history/hist_1',
     operation: 'update',
     payload: { voterEmail: 'spoof@gmail.com' },
+    expectedOutcome: 'PERMISSION_DENIED',
+  },
+  {
+    id: 29,
+    name: 'Regular User or Election Admin Deleting Voting History Attempt',
+    targetPath: 'users/voter_1/voting_history/hist_1',
+    operation: 'delete',
     expectedOutcome: 'PERMISSION_DENIED',
   },
 ];
@@ -530,10 +537,11 @@ export function verifyCategoryVotingRulesContracts(rulesSource: string): {
   if (
     !histBlock.includes('isOwner(userId)') ||
     !histBlock.includes('resource.data.voterUid == request.auth.uid') ||
-    !histBlock.includes('allow update, delete: if false;') ||
+    !histBlock.includes('allow update: if false;') ||
+    !histBlock.includes('allow delete: if isValidId(userId) && isValidId(historyId) && isSuperAdmin() && userId != request.auth.uid;') ||
     histBlock.includes('isActiveAdmin')
   ) {
-    throw new Error('Privacy violation: users/{userId}/voting_history must enforce owner-only reads and immutability.');
+    throw new Error('Privacy violation: users/{userId}/voting_history must restrict reads to owner/Super Admin, deny updates, and restrict delete strictly to non-self Super Admin.');
   }
 
   const cgHistStart = rulesSource.indexOf('match /{path=**}/voting_history/{historyId}');
@@ -553,7 +561,7 @@ export function verifyCategoryVotingRulesContracts(rulesSource: string): {
   ) {
     throw new Error('Security violation: collectionGroup voting_history must restrict reads strictly to isSuperAdmin() with no writes.');
   }
-  checks.push('voting_history enforces owner + Super Admin reads, strict immutability, and atomic participation sync');
+  checks.push('voting_history enforces owner + Super Admin reads, no updates, Super-Admin-only account-purge delete, and atomic participation sync');
 
   return { passed: true, checks };
 }

@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
+  BookOpen,
   Calendar,
   Check,
   CheckCircle2,
@@ -58,6 +61,9 @@ interface PublicVotingAppProps {
   onClaimInvite: () => Promise<void>;
   onOpenAdmin: () => void;
   onRefreshAuth: () => Promise<boolean>;
+  isRegistrationFlow?: boolean;
+  onRegistrationFlowChange?: (active: boolean) => void;
+  onAuthActionBusyChange?: (busy: boolean) => void;
   settings: SystemSettingsRecord | null;
 }
 
@@ -90,6 +96,9 @@ export function PublicVotingApp({
   onClaimInvite,
   onOpenAdmin,
   onRefreshAuth,
+  isRegistrationFlow = false,
+  onRegistrationFlowChange,
+  onAuthActionBusyChange,
   settings,
 }: PublicVotingAppProps) {
   const t = getDictionary(language);
@@ -741,6 +750,9 @@ export function PublicVotingApp({
               onAuthComplete={() => setView('elections')}
               onBackToElections={goToElections}
               defaultAdminSignIn={Boolean(settings?.maintenanceMode && !canAccessAdmin)}
+              isRegistrationFlow={isRegistrationFlow}
+              onRegistrationFlowChange={onRegistrationFlowChange}
+              onAuthActionBusyChange={onAuthActionBusyChange}
             />
           </section>
         ) : settings?.maintenanceMode && !canAccessAdmin ? (
@@ -804,12 +816,12 @@ export function PublicVotingApp({
             {/* Election Header Card */}
             <div className="skylearn-card overflow-hidden mb-8">
               {selectedElection.imageUrl ? (
-                <div className="aspect-[16/9] max-h-64 w-full bg-[#F1F5F9]">
+                <div className="w-full bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-center p-3 sm:p-5">
                   <SafeImage
                     src={selectedElection.imageUrl}
                     alt={getElectionTitle(selectedElection)}
                     kind="election"
-                    className="w-full h-full object-cover"
+                    className="max-w-full w-auto h-auto max-h-[520px] object-contain rounded-[14px]"
                   />
                 </div>
               ) : null}
@@ -1285,8 +1297,34 @@ export function PublicVotingApp({
               </div>
             </section>
 
+            {/* Compact User Guide Entry Point */}
+            <section className="max-w-[1280px] mx-auto px-5 sm:px-6 pt-8">
+              <div className="skylearn-card skylearn-card-interactive p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start sm:items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-[#DBEAFE] border border-[#E2E8F0] text-[#3B82F6] flex items-center justify-center shrink-0">
+                    <BookOpen className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-[20px] leading-[28px] font-bold text-[#0F172A]">
+                      {t.userGuide.bannerTitle}
+                    </h2>
+                    <p className="text-base leading-[24px] text-[#475569] mt-0.5">
+                      {t.userGuide.bannerDescription}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/user-guide"
+                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-base font-semibold text-[#3B82F6] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F8FAFC] hover:border-[#3B82F6]/40 rounded-[16px] transition-colors whitespace-nowrap self-start sm:self-auto shrink-0"
+                >
+                  <span>{t.userGuide.bannerLink}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              </div>
+            </section>
+
             {/* Elections List Section */}
-            <section className="max-w-[1280px] mx-auto px-5 sm:px-6 py-12">
+            <section className="max-w-[1280px] mx-auto px-5 sm:px-6 pt-8 pb-12">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 mb-8">
                 <div>
                   <h2 className="font-display text-[32px] leading-[40px] font-bold text-[#0F172A]">

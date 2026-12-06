@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onIdTokenChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { auth, testConnection } from '@/lib/firebase';
+import { BOOTSTRAPPED_SUPER_ADMIN_EMAIL } from '@/lib/i18n';
 import {
   claimAdminInvite,
   loadOrBootstrapAdmin,
   loadSystemSettings,
-  registerUserProfile,
   subscribeAdminRecord,
   subscribeUserProfile,
   updateUserLanguagePreference,
@@ -15,7 +15,6 @@ import {
 import type {
   AdminInviteRecord,
   AdminRecord,
-  AuthProviderKind,
   Language,
   SystemSettingsRecord,
   UserProfile,
@@ -26,16 +25,12 @@ import { AdminDashboard } from '@/components/admin/AdminDashboard';
 
 const LANG_STORAGE_KEY = 'votecom_lang';
 
-function detectAuthProvider(user: FirebaseUser): AuthProviderKind {
-  const isGoogle = user.providerData.some((p) => p.providerId === 'google.com');
-  return isGoogle ? 'google' : 'password';
-}
-
 export default function HomePage() {
   const [language, setLanguage] = useState<Language>('en');
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authRevision, setAuthRevision] = useState(0);
+  const [verifiedAccessUid, setVerifiedAccessUid] = useState<string | null>(null);
   const [profileState, setProfileState] = useState<{
     uid: string;
     data: UserProfile | null;
@@ -44,11 +39,13 @@ export default function HomePage() {
   const [pendingInvite, setPendingInvite] = useState<AdminInviteRecord | null>(null);
   const [settings, setSettings] = useState<SystemSettingsRecord | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [isRegistrationFlow, setIsRegistrationFlow] = useState(false);
+  const [authActionBusy, setAuthActionBusy] = useState(false);
 
-  const languageRef = useRef<Language>('en');
-  const autoRegAttemptedRef = useRef<Set<string>>(new Set());
   const sawExistingProfileRef = useRef<Set<string>>(new Set());
   const autoRedirectedSuperAdminUidRef = useRef<string | null>(null);
+  const registrationFlowRef = useRef(false);
+  const authActionInProgressRef = useRef(false);
 
   const userProfile =
     firebaseUser?.emailVerified && profileState?.uid === firebaseUser.uid
@@ -68,7 +65,6 @@ export default function HomePage() {
     const id = window.requestAnimationFrame(() => {
       const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
       if (saved === 'en' || saved === 'my') {
-        languageRef.current = saved;
         setLanguage(saved);
       }
     });
@@ -77,9 +73,18 @@ export default function HomePage() {
 
   // Sync HTML lang attribute for proper Myanmar typography
   useEffect(() => {
-    languageRef.current = language;
     document.documentElement.lang = language;
   }, [language]);
+
+  const handleRegistrationFlowChange = useCallback((active: boolean) => {
+    registrationFlowRef.current = active;
+    setIsRegistrationFlow(active);
+  }, []);
+
+  const handleAuthActionBusyChange = useCallback((busy: boolean) => {
+    authActionInProgressRef.current = busy;
+    setAuthActionBusy(busy);
+  }, []);
 
   const applyAdminRecord = useCallback((uid: string, record: AdminRecord | null) => {
     setAdminRecord(record);
@@ -97,6 +102,7 @@ export default function HomePage() {
     if (!user.emailVerified || !user.email) {
       applyAdminRecord(user.uid, null);
       setPendingInvite(null);
+      setVerifiedAccessUid(user.uid);
       return;
     }
     try {
@@ -110,31 +116,45 @@ export default function HomePage() {
     } catch {
       applyAdminRecord(user.uid, null);
       setPendingInvite(null);
+    } finally {
+      setVerifiedAccessUid(user.uid);
     }
   }, [applyAdminRecord]);
 
-  // Listen to Firebase Authentication & token refresh events
+  // Listen to Firebase Authentication state changes
   useEffect(() => {
-    const unsub = onIdTokenChanged(auth, async (user) => {
+    const unsub = onIdTokenChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
 
       if (!user) {
         sawExistingProfileRef.current.clear();
-        autoRegAttemptedRef.current.clear();
         autoRedirectedSuperAdminUidRef.current = null;
+        setVerifiedAccessUid(null);
         setProfileState(null);
         setAdminRecord(null);
         setPendingInvite(null);
         setShowAdmin(false);
+      }
+    });
+
+    return () => unsub();
+  }, []);
+
+  // Synchronize verified user admin/settings access only when not mid-auth-handshake/deletion
+  useEffect(() => {
+    if (!firebaseUser || authActionBusy) {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      await syncVerifiedUserAccess(firebaseUser);
+      if (cancelled || !auth.currentUser || auth.currentUser.uid !== firebaseUser.uid) {
         return;
       }
-
-      await syncVerifiedUserAccess(user);
-
       try {
         const sys = await loadSystemSettings();
-        if (sys) {
+        if (!cancelled && sys) {
           setSettings(sys);
           if (!window.localStorage.getItem(LANG_STORAGE_KEY)) {
             setLanguage(sys.defaultLanguage);
@@ -143,26 +163,28 @@ export default function HomePage() {
       } catch {
         // Ignore if not yet created
       }
-    });
+    })();
 
-    return () => unsub();
-  }, [syncVerifiedUserAccess]);
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, authActionBusy, authRevision, syncVerifiedUserAccess]);
 
-  // Subscribe to current voter's profile document once email is verified
+  // Subscribe to current voter's profile document once email is verified.
+  // Never auto-register a Firestore profile without explicit Create Account flow.
   useEffect(() => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!firebaseUser || !firebaseUser.emailVerified || authActionBusy) {
       return;
     }
     const uid = firebaseUser.uid;
-    const email = firebaseUser.email || '';
-    const displayName = firebaseUser.displayName?.trim() || '';
-    const authProvider = detectAuthProvider(firebaseUser);
+    const isBootstrappedSuperAdmin =
+      (firebaseUser.email || '').trim().toLowerCase() ===
+      BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase();
 
     const unsub = subscribeUserProfile(uid, (profile) => {
       setProfileState({ uid, data: profile });
       if (profile) {
         sawExistingProfileRef.current.add(uid);
-        autoRegAttemptedRef.current.add(uid);
         if (profile.language && !window.localStorage.getItem(LANG_STORAGE_KEY)) {
           setLanguage(profile.language);
         }
@@ -170,41 +192,59 @@ export default function HomePage() {
       }
 
       // If an existing user's profile was deleted by Super Admin during an active session,
-      // revoke their live client session immediately and never silently recreate their profile.
+      // revoke their live client session immediately and attempt to purge their Auth credential.
       if (sawExistingProfileRef.current.has(uid)) {
         sawExistingProfileRef.current.delete(uid);
         setAdminRecord(null);
         setPendingInvite(null);
         setShowAdmin(false);
-        signOut(auth).catch(() => {
-          // Non-fatal
-        });
-        return;
-      }
-
-      if (
-        email &&
-        displayName &&
-        !autoRegAttemptedRef.current.has(uid)
-      ) {
-        autoRegAttemptedRef.current.add(uid);
-        registerUserProfile({
-          uid,
-          email,
-          fullName: displayName,
-          authProvider,
-          language: languageRef.current,
-        }).catch(() => {
-          // Fallback handled in AuthPanel profile completion form
-        });
+        if (isBootstrappedSuperAdmin) {
+          signOut(auth).catch(() => {});
+        } else {
+          firebaseUser.delete().catch(() => signOut(auth).catch(() => {}));
+        }
       }
     });
     return () => unsub();
-  }, [firebaseUser, authRevision]);
+  }, [firebaseUser, authActionBusy, authRevision]);
+
+  // Clear stale persisted Firebase Auth sessions when Firestore profile was deleted while offline
+  useEffect(() => {
+    if (
+      !firebaseUser ||
+      !firebaseUser.emailVerified ||
+      profileState?.uid !== firebaseUser.uid ||
+      profileState.data !== null ||
+      verifiedAccessUid !== firebaseUser.uid ||
+      adminRecord ||
+      pendingInvite
+    ) {
+      return;
+    }
+    const emailLower = (firebaseUser.email || '').trim().toLowerCase();
+    if (emailLower === BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase()) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (authActionInProgressRef.current || registrationFlowRef.current) {
+        return;
+      }
+      const current = auth.currentUser;
+      if (!current || current.uid !== firebaseUser.uid) {
+        return;
+      }
+      signOut(auth).catch(() => {
+        // Non-fatal
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [firebaseUser, profileState, verifiedAccessUid, adminRecord, pendingInvite]);
 
   // Keep verified admin authorization record synchronized in real time with Firestore
   useEffect(() => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    if (!firebaseUser || !firebaseUser.emailVerified || authActionBusy) {
       return;
     }
     const uid = firebaseUser.uid;
@@ -212,7 +252,7 @@ export default function HomePage() {
       applyAdminRecord(uid, record);
     });
     return () => unsub();
-  }, [firebaseUser, authRevision, applyAdminRecord]);
+  }, [firebaseUser, authActionBusy, authRevision, applyAdminRecord]);
 
   const handleSignOut = useCallback(async () => {
     if (!canAccessAdmin) {
@@ -296,6 +336,9 @@ export default function HomePage() {
           onClaimInvite={handleClaimInvite}
           onOpenAdmin={() => setShowAdmin(true)}
           onRefreshAuth={handleRefreshAuth}
+          isRegistrationFlow={isRegistrationFlow}
+          onRegistrationFlowChange={handleRegistrationFlowChange}
+          onAuthActionBusyChange={handleAuthActionBusyChange}
           settings={settings}
         />
       )}

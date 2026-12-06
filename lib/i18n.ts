@@ -10,6 +10,7 @@ const en = {
     votingPrivacy: 'Voting Privacy',
     privacyPolicy: 'Privacy Policy',
     termsOfService: 'Terms of Service',
+    userGuide: 'User Guide',
     contact: 'Contact & Support',
     account: 'Account',
     adminPortal: 'Admin',
@@ -85,6 +86,8 @@ const en = {
       'Sign in with an authorized Super Admin or Election Admin account to access the admin dashboard.',
     adminSignInNotAuthorized:
       'Signed in, but this account does not have administrator permissions.',
+    adminSignInNotAuthorizedLocked:
+      'This account does not have administrator permissions. Your current signed-in session remains active and cannot be logged out from here.',
     backToAccountBtn: 'Back to Account',
     accountDisabledTitle: 'Account Disabled',
     accountDisabledBody:
@@ -96,6 +99,16 @@ const en = {
     differentCredentialError:
       'An account already exists with this email using a different sign-in method. Please sign in with your original method to link accounts.',
     invalidCredentialsError: 'Incorrect email or password.',
+    googleSignInBtn: 'Sign In with Google',
+    googleCreateAccountBtn: 'Create Account with Google',
+    accountNotFoundOrDeletedError:
+      'No active account was found for this Gmail/email (or it was deleted by an administrator). You cannot sign in with this email until you recreate the account first.',
+    recreateAccountCta: 'Create Account First',
+    accountRecreatedSignInPrompt:
+      'Account created! Please sign in with this Gmail/email now to access your account and vote.',
+    existingAuthRecoveryHint:
+      'This email already has saved credentials from a previous account. Use Create Account with Google, enter your prior password, or reset your password first.',
+    goToSignInBtn: 'Go to Sign In',
     providerSetupNotice:
       'Firebase Console setup required: Enable Email/Password and Google Sign-In in Firebase Authentication -> Sign-in method.',
     validationEmail: 'Please enter a valid email address.',
@@ -381,8 +394,10 @@ const en = {
     descEnLabel: 'Description (English)',
     descMyLabel: 'Description (Myanmar)',
     imageLabel: 'Election Image',
-    uploadImageBtn: 'Upload Image',
+    uploadImageBtn: 'Upload Photo (WebP)',
     imageUrlPlaceholder: 'Or paste an HTTPS image link',
+    webpFormatHint: 'All uploaded photos are automatically converted and saved in WebP format.',
+    removePhotoBtn: 'Remove Photo',
     startAtLabel: 'Start Date & Time',
     endAtLabel: 'End Date & Time',
     votingLimitLabel: 'Votes Allowed per Voter',
@@ -443,7 +458,7 @@ const en = {
     confirmDeleteUserWarning: 'This permanently deletes the user profile and access records below. This action cannot be undone.',
     confirmDeleteUserRemovalsTitle: 'What will be permanently removed:',
     confirmDeleteUserRemovals: [
-      'Personal user profile (name, email, preferences) in Firestore',
+      'Personal user profile (name, email, preferences) and personal voting history receipts in Firestore',
       'Per-election eligibility overrides and any non-Super Admin roles or invites',
     ],
     confirmDeleteUserPreservedTitle: 'What will be preserved:',
@@ -452,7 +467,7 @@ const en = {
       'Immutable historical participation counts (no personal identity or candidate choices)',
     ],
     starterTierAuthNotice:
-      'Starter Tier notice: This removes the Firestore profile and blocks protected access immediately, while Firebase Authentication credentials require a project upgrade with Admin SDK IAM to purge.',
+      'Deleted users cannot sign in again immediately: they must first recreate an account before signing in with that Gmail.',
     confirmDeleteUserCheckbox: 'I understand this permanently deletes this user record and cannot be undone.',
     confirmDeleteUserSubmitBtn: 'Permanently Delete Account',
     userDetailsTitle: 'User Account Details',
@@ -563,6 +578,71 @@ const en = {
     errorPrefix: 'Error',
     noData: 'No items found.',
   },
+  userGuide: {
+    bannerTitle: 'New to Vote.com?',
+    bannerDescription: 'Learn how to register and cast your vote securely.',
+    bannerLink: 'Read User Guide',
+    pageTitle: 'User Guide',
+    pageSubtitle: 'Follow these four simple steps to register, verify your account, and cast your secret ballot on Vote.com.',
+    ctaTitle: 'Ready to get started?',
+    ctaBody: 'Return to the Elections page to browse active ballots or open your Account to sign in.',
+    ctaElectionsBtn: 'Browse Elections',
+    ctaAccountBtn: 'Sign In / Account',
+    sections: [
+      {
+        stepBadge: 'Step 1',
+        imageSrc: '/assets/user-guide/step-1-register.webp',
+        imageAlt: 'Illustration of voter account registration and email verification',
+        heading: 'Create & Verify Your Account',
+        description:
+          'Open the Account page from the top menu and create your voter account using Google or Email & Password.',
+        points: [
+          'If using Email & Password, enter your full name, email address, and a password of at least 8 characters.',
+          'Open the verification link sent to your inbox, then tap "I Have Verified My Email" before signing in.',
+          'You can also sign in directly with a verified Google account.',
+        ],
+      },
+      {
+        stepBadge: 'Step 2',
+        imageSrc: '/assets/user-guide/step-2-elections.webp',
+        imageAlt: 'Illustration of browsing active elections and candidate profiles',
+        heading: 'Browse Active Elections & Candidates',
+        description:
+          'Explore published elections on the homepage and review candidate profiles before voting.',
+        points: [
+          'Use the All, Active, Upcoming, and Ended tabs to filter elections.',
+          'Check the election start/end schedule and remaining countdown timer.',
+          'Tap "View Election" on an active election to read each candidate’s details.',
+        ],
+      },
+      {
+        stepBadge: 'Step 3',
+        imageSrc: '/assets/user-guide/step-3-cast-vote.webp',
+        imageAlt: 'Illustration of selecting a candidate and submitting a secret ballot',
+        heading: 'Select Candidate & Submit Your Vote',
+        description:
+          'Choose your preferred candidate—or the required number per category—and confirm your secret ballot.',
+        points: [
+          'Tap to select your candidate (for category elections, complete each required category).',
+          'Tap "Review & Confirm Vote" to double-check your choice in the confirmation dialog.',
+          'Tap "Confirm & Submit Vote". Submitted votes are final and kept strictly secret.',
+        ],
+      },
+      {
+        stepBadge: 'Step 4',
+        imageSrc: '/assets/user-guide/step-4-history.webp',
+        imageAlt: 'Illustration of viewing personal voting history on a private tablet screen',
+        heading: 'Check Your Account & Voting History',
+        description:
+          'After voting, visit your Account page at any time to confirm your participation and personal ballot record.',
+        points: [
+          'Switch to the "My Voting History" tab inside your Account page.',
+          'View your Voter Gmail, Election name, Voted Person, and timestamp for each ballot cast.',
+          'Your personal ballot receipts remain private to your signed-in account.',
+        ],
+      },
+    ],
+  },
 };
 
 const my: typeof en = {
@@ -573,6 +653,7 @@ const my: typeof en = {
     votingPrivacy: 'မဲပေးမှု လုံခြုံရေး',
     privacyPolicy: 'ကိုယ်ရေးအချက်အလက် မူဝါဒ',
     termsOfService: 'ဝန်ဆောင်မှု စည်းမျဉ်းများ',
+    userGuide: 'အသုံးပြုနည်းလမ်းညွှန်',
     contact: 'ဆက်သွယ်ရန်နှင့် အကူအညီ',
     account: 'အကောင့်',
     adminPortal: 'စီမံခန့်ခွဲမှု',
@@ -648,6 +729,8 @@ const my: typeof en = {
       'စီမံခန့်ခွဲမှု စာမျက်နှာသို့ ဝင်ရောက်ရန် ခွင့်ပြုထားသော စူပါ အက်ဒမင် သို့မဟုတ် ရွေးကောက်ပွဲ အက်ဒမင် အကောင့်ဖြင့် ဝင်ရောက်ပါ။',
     adminSignInNotAuthorized:
       'ဝင်ရောက်ပြီးပါပြီ၊ သို့သော် ဤအကောင့်တွင် စီမံခန့်ခွဲသူ ခွင့်ပြုချက် မရှိပါ။',
+    adminSignInNotAuthorizedLocked:
+      'ဤအကောင့်တွင် စီမံခန့်ခွဲသူ ခွင့်ပြုချက် မရှိပါ။ လက်ရှိဝင်ရောက်ထားသော သင့်အကောင့်ကို ဤနေရာမှ ထွက်ခွာခြင်း သို့မဟုတ် ပြောင်းလဲခြင်း ပြုလုပ်၍မရပါ။',
     backToAccountBtn: 'အကောင့်သို့ ပြန်သွားရန်',
     accountDisabledTitle: 'အကောင့် ပိတ်ထားပါသည်',
     accountDisabledBody:
@@ -659,6 +742,16 @@ const my: typeof en = {
     differentCredentialError:
       'ဤအီးမေးလ်ဖြင့် အခြားဝင်ရောက်မှုနည်းလမ်း အသုံးပြုထားသော အကောင့်ရှိပါသည်။ အကောင့်ချိတ်ဆက်ရန် မူလနည်းလမ်းဖြင့် ဝင်ရောက်ပါ။',
     invalidCredentialsError: 'အီးမေးလ် သို့မဟုတ် စကားဝှက် မှားယွင်းနေပါသည်။',
+    googleSignInBtn: 'Google ဖြင့် ဝင်ရောက်ရန်',
+    googleCreateAccountBtn: 'Google ဖြင့် အကောင့်ဖွင့်ရန်',
+    accountNotFoundOrDeletedError:
+      'ဤ Gmail/အီးမေးလ်ဖြင့် အသုံးပြုနိုင်သော အကောင့် မတွေ့ရှိပါ (သို့မဟုတ် စီမံခန့်ခွဲသူမှ ဖျက်သိမ်းပြီးဖြစ်သည်)။ ဝင်ရောက်ခြင်းမပြုမီ အကောင့်ကို ဦးစွာ ပြန်လည်ဖွင့်လှစ်ပါ။',
+    recreateAccountCta: 'အကောင့် ဦးစွာဖွင့်ရန်',
+    accountRecreatedSignInPrompt:
+      'အကောင့် ဖွင့်လှစ်ပြီးပါပြီ။ ဆက်လက်အသုံးပြုရန် ဤ Gmail/အီးမေးလ်ဖြင့် ယခု ဝင်ရောက်ပါ။',
+    existingAuthRecoveryHint:
+      'ဤအီးမေးလ်တွင် ယခင်ဝင်ရောက်မှုအချက်အလက် ကျန်ရှိနေပါသည်။ Google ဖြင့် အကောင့်ဖွင့်ပါ၊ ယခင်စကားဝှက်ကို ထည့်ပါ သို့မဟုတ် စကားဝှက် ပြန်လည်သတ်မှတ်ပါ။',
+    goToSignInBtn: 'ဝင်ရောက်ရန်သို့ သွားမည်',
     providerSetupNotice:
       'Firebase Console ပြင်ဆင်ရန် လိုအပ်သည်- Firebase Authentication -> Sign-in method တွင် Email/Password နှင့် Google Sign-In ကို ဖွင့်ပေးပါ။',
     validationEmail: 'မှန်ကန်သော အီးမေးလ် လိပ်စာ ထည့်သွင်းပါ။',
@@ -944,8 +1037,10 @@ const my: typeof en = {
     descEnLabel: 'အကြောင်းအရာ (အင်္ဂလိပ်)',
     descMyLabel: 'အကြောင်းအရာ (မြန်မာ)',
     imageLabel: 'ရွေးကောက်ပွဲ ပုံ',
-    uploadImageBtn: 'ပုံတင်ရန်',
+    uploadImageBtn: 'ပုံတင်ရန် (WebP)',
     imageUrlPlaceholder: 'သို့မဟုတ် HTTPS ပုံလင့်ခ် ထည့်ပါ',
+    webpFormatHint: 'တင်သွင်းသော ဓာတ်ပုံအားလုံးကို WebP ဖော်မတ်သို့ အလိုအလျောက် ပြောင်းလဲသိမ်းဆည်းပါမည်။',
+    removePhotoBtn: 'ပုံဖယ်ရှားရန်',
     startAtLabel: 'စတင်မည့် နေ့ရက်နှင့် အချိန်',
     endAtLabel: 'ပြီးဆုံးမည့် နေ့ရက်နှင့် အချိန်',
     votingLimitLabel: 'တစ်ဦးလျှင် မဲပေးခွင့်',
@@ -1006,7 +1101,7 @@ const my: typeof en = {
     confirmDeleteUserWarning: 'ဤလုပ်ဆောင်ချက်သည် အောက်ပါ အသုံးပြုသူ ပရိုဖိုင်နှင့် ဝင်ရောက်ခွင့်မှတ်တမ်းများကို အပြီးအပိုင် ဖျက်သိမ်းမည်ဖြစ်ပြီး ပြန်ယူ၍ မရပါ။',
     confirmDeleteUserRemovalsTitle: 'အပြီးအပိုင် ဖယ်ရှားမည့် အချက်အလက်များ-',
     confirmDeleteUserRemovals: [
-      'Firestore ရှိ ကိုယ်ရေးအချက်အလက် (အမည်၊ အီးမေးလ်၊ ဆက်တင်)',
+      'Firestore ရှိ ကိုယ်ရေးအချက်အလက် (အမည်၊ အီးမေးလ်၊ ဆက်တင်) နှင့် မဲပေးမှု မှတ်တမ်းပြေစာများ',
       'ရွေးကောက်ပွဲအလိုက် မဲပေးခွင့် သတ်မှတ်ချက်များနှင့် စူပါအက်ဒမင်မဟုတ်သော အက်ဒမင်ခွင့်ပြုချက်များ',
     ],
     confirmDeleteUserPreservedTitle: 'ဆက်လက်ထိန်းသိမ်းမည့် အချက်အလက်များ-',
@@ -1015,7 +1110,7 @@ const my: typeof en = {
       'ကိုယ်ရေးအချက်အလက်နှင့် ကိုယ်စားလှယ်ရွေးချယ်မှု မပါဝင်သော ပါဝင်မဲပေးမှု မှတ်တမ်းများ',
     ],
     starterTierAuthNotice:
-      'Starter Tier သတိပြုရန်- Firestore ပရိုဖိုင်ကို ချက်ချင်းဖယ်ရှားပြီး ဝင်ရောက်ခွင့်ကို ပိတ်ပေးသော်လည်း Firebase Authentication အကောင့်ကို အပြီးအပိုင်ဖျက်သိမ်းရန် Admin SDK IAM ပါဝင်သော ပရောဂျက်အဆင့်မြှင့်တင်မှု လိုအပ်ပါသည်။',
+      'ဖျက်သိမ်းခံရသော အသုံးပြုသူသည် တိုက်ရိုက်ပြန်ဝင်၍မရပါ။ ထို Gmail ဖြင့် ပြန်ဝင်နိုင်ရန် အကောင့်ကို ဦးစွာ ပြန်လည်ဖွင့်လှစ်ရပါမည်။',
     confirmDeleteUserCheckbox: 'ဤအသုံးပြုသူမှတ်တမ်းကို အပြီးအပိုင် ဖျက်သိမ်းမည်ဖြစ်ပြီး ပြန်ယူ၍မရကြောင်း နားလည်သဘောတူပါသည်။',
     confirmDeleteUserSubmitBtn: 'အကောင့် အပြီးအပိုင် ဖျက်သိမ်းမည်',
     userDetailsTitle: 'အသုံးပြုသူ အကောင့် အသေးစိတ်',
@@ -1126,6 +1221,71 @@ const my: typeof en = {
     edit: 'ပြင်ဆင်ရန်',
     errorPrefix: 'အမှား',
     noData: 'မှတ်တမ်း မတွေ့ပါ။',
+  },
+  userGuide: {
+    bannerTitle: 'Vote.com ကို စတင်အသုံးပြုမယ့်သူလား?',
+    bannerDescription: 'အကောင့်ဖွင့်ခြင်းနှင့် လုံခြုံစိတ်ချစွာ မဲပေးနည်းများကို လေ့လာပါ။',
+    bannerLink: 'အသုံးပြုနည်းလမ်းညွှန်ကို ဖတ်ရှုရန်',
+    pageTitle: 'အသုံးပြုနည်းလမ်းညွှန်',
+    pageSubtitle: 'Vote.com တွင် အကောင့်ဖွင့်ခြင်း၊ အတည်ပြုခြင်းနှင့် လျှို့ဝှက်မဲပေးခြင်းတို့ကို အဆင့် ၄ ဆင့်ဖြင့် လွယ်ကူစွာ လုပ်ဆောင်နိုင်ပါသည်။',
+    ctaTitle: 'စတင်မဲပေးရန် အဆင်သင့်ဖြစ်ပြီလား?',
+    ctaBody: 'လက်ရှိ ရွေးကောက်ပွဲများကို ကြည့်ရှုရန် သို့မဟုတ် အကောင့်သို့ ဝင်ရောက်ရန် အောက်ပါခလုတ်များကို အသုံးပြုပါ။',
+    ctaElectionsBtn: 'ရွေးကောက်ပွဲများ ကြည့်ရှုရန်',
+    ctaAccountBtn: 'ဝင်ရောက်ရန် / အကောင့်',
+    sections: [
+      {
+        stepBadge: 'အဆင့် ၁',
+        imageSrc: '/assets/user-guide/step-1-register.webp',
+        imageAlt: 'အကောင့်ဖွင့်ခြင်းနှင့် အီးမေးလ်အတည်ပြုခြင်း သရုပ်ဖော်ပုံ',
+        heading: 'အကောင့်ဖွင့်ခြင်းနှင့် အတည်ပြုခြင်း',
+        description:
+          'အပေါ်ပိုင်း မီနူးမှ အကောင့် စာမျက်နှာသို့ သွားပြီး Google သို့မဟုတ် အီးမေးလ်နှင့် စကားဝှက်ဖြင့် အကောင့်ဖွင့်ပါ။',
+        points: [
+          'အီးမေးလ်ဖြင့် ဖွင့်ပါက အမည်အပြည့်အစုံ၊ အီးမေးလ်နှင့် အနည်းဆုံး စာလုံး ၈ လုံးပါ စကားဝှက်ကို ထည့်သွင်းပါ။',
+          'သင့် Inbox ထဲသို့ ရောက်လာသော အတည်ပြုလင့်ခ်ကို နှိပ်ပြီးနောက် "အီးမေးလ် အတည်ပြုပြီးပါပြီ" ခလုတ်ကို နှိပ်ပါ။',
+          'အတည်ပြုပြီးသား Google အကောင့်ဖြင့်လည်း တိုက်ရိုက် ဝင်ရောက်နိုင်ပါသည်။',
+        ],
+      },
+      {
+        stepBadge: 'အဆင့် ၂',
+        imageSrc: '/assets/user-guide/step-2-elections.webp',
+        imageAlt: 'ရွေးကောက်ပွဲများနှင့် ကိုယ်စားလှယ်လောင်းများ ကြည့်ရှုခြင်း သရုပ်ဖော်ပုံ',
+        heading: 'ရွေးကောက်ပွဲများနှင့် ကိုယ်စားလှယ်လောင်းများကို ကြည့်ရှုခြင်း',
+        description:
+          'ပင်မစာမျက်နှာရှိ ရွေးကောက်ပွဲများကို ကြည့်ရှုပြီး မဲမပေးမီ ကိုယ်စားလှယ်လောင်း အချက်အလက်များကို စစ်ဆေးပါ။',
+        points: [
+          'အားလုံး၊ လက်ရှိ၊ လာမည့် နှင့် ပြီးဆုံး ခလုတ်များဖြင့် ရွေးကောက်ပွဲများကို စစ်ထုတ်ကြည့်ရှုနိုင်ပါသည်။',
+          'စတင်ချိန်၊ ပြီးဆုံးချိန်နှင့် ကျန်ရှိသော အချိန်ရေတွက်မှုကို စစ်ဆေးပါ။',
+          'ကိုယ်စားလှယ်လောင်းများ၏ အချက်အလက်ကို ဖတ်ရှုရန် "ရွေးကောက်ပွဲ ကြည့်ရှုရန်" ကို နှိပ်ပါ။',
+        ],
+      },
+      {
+        stepBadge: 'အဆင့် ၃',
+        imageSrc: '/assets/user-guide/step-3-cast-vote.webp',
+        imageAlt: 'ကိုယ်စားလှယ်လောင်း ရွေးချယ်ပြီး လျှို့ဝှက်မဲပေးခြင်း သရုပ်ဖော်ပုံ',
+        heading: 'ကိုယ်စားလှယ်လောင်း ရွေးချယ်ပြီး မဲပေးအတည်ပြုခြင်း',
+        description:
+          'သင်နှစ်သက်ရာ ကိုယ်စားလှယ်လောင်း (သို့မဟုတ် အမျိုးအစားအလိုက် လိုအပ်သော အရေအတွက်) ကို ရွေးချယ်ပြီး မဲပေးပါ။',
+        points: [
+          'ကိုယ်စားလှယ်လောင်းကို နှိပ်၍ ရွေးချယ်ပါ (အမျိုးအစားခွဲ ရွေးကောက်ပွဲဖြစ်ပါက အမျိုးအစားတိုင်းတွင် ရွေးချယ်ပေးပါ)။',
+          'သင်ရွေးချယ်ထားသူ မှန်ကန်ကြောင်း စစ်ဆေးရန် "မဲစစ်ဆေးပြီး အတည်ပြုရန်" ကို နှိပ်ပါ။',
+          '"အတည်ပြုပြီး မဲပေးမည်" ကို နှိပ်ပါ။ တင်သွင်းပြီးသော မဲများကို ပြင်ဆင်၍မရဘဲ လျှို့ဝှက်ထိန်းသိမ်းထားပါသည်။',
+        ],
+      },
+      {
+        stepBadge: 'အဆင့် ၄',
+        imageSrc: '/assets/user-guide/step-4-history.webp',
+        imageAlt: 'မဲပေးခဲ့သည့် မှတ်တမ်းကို ကိုယ်ပိုင်အကောင့်တွင် ကြည့်ရှုခြင်း သရုပ်ဖော်ပုံ',
+        heading: 'အကောင့်နှင့် မဲပေးခဲ့သည့် မှတ်တမ်းကို စစ်ဆေးခြင်း',
+        description:
+          'မဲပေးပြီးနောက် သင့်အကောင့် စာမျက်နှာတွင် ကိုယ်တိုင်မဲပေးခဲ့သော မှတ်တမ်းကို အချိန်မရွေး ပြန်လည်ကြည့်ရှုနိုင်ပါသည်။',
+        points: [
+          'သင့်အကောင့် စာမျက်နှာရှိ "ကျွန်ုပ်၏ မဲပေးမှု မှတ်တမ်း" တက်ဘ်သို့ ပြောင်းပါ။',
+          'မဲပေးသူ Gmail၊ ရွေးကောက်ပွဲအမည်၊ မဲပေးခဲ့သူနှင့် မဲပေးခဲ့သည့် အချိန်တို့ကို ကြည့်ရှုနိုင်ပါသည်။',
+          'သင့်မဲပေးမှု မှတ်တမ်းသည် လက်ရှိဝင်ရောက်ထားသော သင့်အကောင့်အတွက်သာ သီးသန့်ဖြစ်ပါသည်။',
+        ],
+      },
+    ],
   },
 };
 

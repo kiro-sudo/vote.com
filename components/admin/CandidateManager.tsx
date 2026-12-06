@@ -142,6 +142,7 @@ export function CandidateManager({ language, admin, elections }: CandidateManage
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Photo upload failed.');
     } finally {
+      e.target.value = '';
       setUploading(false);
     }
   }
@@ -415,7 +416,7 @@ export function CandidateManager({ language, admin, elections }: CandidateManage
                   {uploading ? t.common.loading : t.admin.uploadImageBtn}
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/webp,image/jpeg,image/png,image/avif,image/gif"
                     onChange={handlePhotoUpload}
                     className="hidden"
                   />
@@ -428,6 +429,34 @@ export function CandidateManager({ language, admin, elections }: CandidateManage
                   className="flex-1 min-h-[48px] px-4 py-2.5 text-base bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] placeholder:text-[#94A3B8] rounded-[12px] focus:outline-none focus:border-[#3B82F6] focus:ring-4 focus:ring-[#DBEAFE]"
                 />
               </div>
+              <p className="text-xs text-[#475569] mt-1.5">{t.admin.webpFormatHint}</p>
+              {photoUrl && (
+                <div className="flex items-center gap-3 p-3 mt-2.5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-[14px]">
+                  <div className="w-16 h-12 rounded-[10px] overflow-hidden bg-[#F1F5F9] shrink-0">
+                    <SafeImage
+                      src={photoUrl}
+                      alt={nameEn || t.admin.candidatePhotoLabel}
+                      fallbackLabel={nameEn}
+                      kind="candidate"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-xs font-bold font-mono-num">
+                      {photoUrl.startsWith('data:image/webp') || photoUrl.includes('.webp')
+                        ? 'WebP'
+                        : 'Image'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoUrl('')}
+                    className="min-h-[40px] px-3 py-1.5 text-xs font-bold text-[#B91C1C] bg-[#FEE2E2] hover:bg-[#FECACA] rounded-[10px] cursor-pointer shrink-0"
+                  >
+                    {t.admin.removePhotoBtn}
+                  </button>
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-sm font-bold text-[#0F172A] mb-1.5">

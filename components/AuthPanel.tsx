@@ -12,6 +12,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
   updateProfile,
   type AuthCredential,
   type User as FirebaseUser,
@@ -34,9 +35,14 @@ import {
   UserCheck,
   Vote,
 } from 'lucide-react';
-import { auth } from '@/lib/firebase';
-import { getDictionary } from '@/lib/i18n';
+import { auth, getIsolatedAdminVerifyClients } from '@/lib/firebase';
 import {
+  verifyAndPromoteAdminEmailSignIn,
+  verifyAndPromoteAdminGoogleSignIn,
+} from '@/lib/admin-auth-verify';
+import { BOOTSTRAPPED_SUPER_ADMIN_EMAIL, getDictionary } from '@/lib/i18n';
+import {
+  checkExistingAccountAccess,
   fetchMyElectionParticipations,
   registerUserProfile,
   subscribeMyVotingHistory,
@@ -62,6 +68,9 @@ interface AuthPanelProps {
   onAuthComplete?: () => void;
   onBackToElections?: () => void;
   defaultAdminSignIn?: boolean;
+  isRegistrationFlow?: boolean;
+  onRegistrationFlowChange?: (active: boolean) => void;
+  onAuthActionBusyChange?: (busy: boolean) => void;
 }
 
 type AuthScreenMode = 'welcome' | 'signin' | 'register' | 'reset' | 'link_google' | 'admin_signin';
@@ -108,6 +117,9 @@ export function AuthPanel({
   onAuthComplete,
   onBackToElections,
   defaultAdminSignIn = false,
+  isRegistrationFlow = false,
+  onRegistrationFlowChange,
+  onAuthActionBusyChange,
 }: AuthPanelProps) {
   const t = getDictionary(language);
   const [mode, setMode] = useState<AuthScreenMode>(
@@ -120,12 +132,15 @@ export function AuthPanel({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState(firebaseUser?.displayName || '');
+  const [pendingRegName, setPendingRegName] = useState('');
   const [editingName, setEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [showAddPassword, setShowAddPassword] = useState(false);
   const [newLinkPassword, setNewLinkPassword] = useState('');
   const [pendingLinkCred, setPendingLinkCred] = useState<AuthCredential | null>(null);
   const [pendingLinkEmail, setPendingLinkEmail] = useState('');
+  const [linkOriginMode, setLinkOriginMode] = useState<'signin' | 'register'>('signin');
+  const [showRecreateCta, setShowRecreateCta] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
@@ -203,18 +218,118 @@ export function AuthPanel({
     return msg;
   }
 
-  async function handleGoogleSignIn() {
+  async function purgeOrSignOutUser(user: FirebaseUser): Promise<void> {
+    const emailLower = (user.email || '').trim().toLowerCase();
+    if (emailLower === BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase()) {
+      await signOut(auth).catch(() => {});
+      return;
+    }
+    try {
+      await user.delete();
+    } catch {
+      await signOut(auth).catch(() => {});
+    }
+  }
+
+  function setActionBusy(active: boolean) {
+    setBusy(active);
+    onAuthActionBusyChange?.(active);
+  }
+
+  function clearMessages() {
     setErrorMsg('');
     setInfoMsg('');
-    setBusy(true);
+    setShowRecreateCta(false);
+  }
+
+  function rejectUnregisteredSignIn(targetEmail?: string | null) {
+    if (targetEmail) {
+      setEmail(targetEmail);
+    }
+    setPassword('');
+    setShowRecreateCta(true);
+    setErrorMsg(t.auth.accountNotFoundOrDeletedError);
+  }
+
+  async function finalizeRecreatedAccount(user: FirebaseUser, createdEmail: string) {
+    onRegistrationFlowChange?.(false);
+    setPendingRegName('');
+    setFullName('');
+    setPassword('');
+    setEmail(createdEmail);
+    const emailLower = createdEmail.trim().toLowerCase();
+    if (emailLower !== BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase()) {
+      await signOut(auth).catch(() => {});
+    }
+    setMode('signin');
+    setShowRecreateCta(false);
+    setErrorMsg('');
+    setInfoMsg(t.auth.accountRecreatedSignInPrompt);
+  }
+
+  async function handleGoogleSignIn(forAdmin = false) {
+    clearMessages();
+    onRegistrationFlowChange?.(false);
+
+    if (forAdmin) {
+      setActionBusy(true);
+      const { verifyAuth, verifyDb } = getIsolatedAdminVerifyClients();
+      try {
+        const result = await verifyAndPromoteAdminGoogleSignIn({
+          primaryAuth: auth,
+          verifyAuth,
+          verifyDb,
+        });
+        if (!result.ok) {
+          if (result.reason === 'unverified_google') {
+            setErrorMsg(t.auth.googleUnverifiedError);
+          } else if (result.reason === 'missing_credential') {
+            setErrorMsg(t.auth.differentCredentialError);
+          } else if (result.reason === 'not_authorized_locked') {
+            setErrorMsg(t.auth.adminSignInNotAuthorizedLocked);
+          } else {
+            setErrorMsg(t.auth.adminSignInNotAuthorized);
+          }
+          return;
+        }
+
+        setMode('welcome');
+        if (onAuthComplete) onAuthComplete();
+      } catch (err: unknown) {
+        const firebaseErr = err as { code?: string };
+        if (firebaseErr?.code === 'auth/account-exists-with-different-credential') {
+          setErrorMsg(t.auth.differentCredentialError);
+          return;
+        }
+        setErrorMsg(mapAuthError(err));
+      } finally {
+        setActionBusy(false);
+      }
+      return;
+    }
+
+    if (auth.currentUser && !canSignOut) {
+      return;
+    }
+
+    setActionBusy(true);
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const cred = await signInWithPopup(auth, provider);
       if (!cred.user.emailVerified) {
+        await signOut(auth).catch(() => {});
         setErrorMsg(t.auth.googleUnverifiedError);
         return;
       }
+
+      const access = await checkExistingAccountAccess(cred.user.uid, cred.user.email || '');
+      if (!access.hasAccount) {
+        await purgeOrSignOutUser(cred.user);
+        rejectUnregisteredSignIn(cred.user.email);
+        return;
+      }
+
       setMode('welcome');
       if (onAuthComplete) onAuthComplete();
     } catch (err: unknown) {
@@ -225,6 +340,7 @@ export function AuthPanel({
         if (oauthCred && existingEmail) {
           setPendingLinkCred(oauthCred);
           setPendingLinkEmail(existingEmail);
+          setLinkOriginMode('signin');
           setPassword('');
           setMode('link_google');
           return;
@@ -234,7 +350,80 @@ export function AuthPanel({
       }
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
+    }
+  }
+
+  async function handleGoogleCreateAccount() {
+    clearMessages();
+    onRegistrationFlowChange?.(true);
+    setActionBusy(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const cred = await signInWithPopup(auth, provider);
+      if (!cred.user.emailVerified) {
+        onRegistrationFlowChange?.(false);
+        await signOut(auth).catch(() => {});
+        setErrorMsg(t.auth.googleUnverifiedError);
+        return;
+      }
+
+      const access = await checkExistingAccountAccess(cred.user.uid, cred.user.email || '');
+      if (access.hasUserProfile) {
+        onRegistrationFlowChange?.(false);
+        await signOut(auth).catch(() => {});
+        setEmail(cred.user.email || '');
+        setMode('signin');
+        setErrorMsg(
+          access.userStatus === 'disabled' ? t.auth.accountDisabledBody : t.auth.duplicateEmailError
+        );
+        return;
+      }
+
+      const resolvedName = (fullName.trim() || cred.user.displayName?.trim() || '').slice(0, 120);
+      if (!resolvedName) {
+        setPendingRegName('');
+        return;
+      }
+
+      await registerUserProfile({
+        uid: cred.user.uid,
+        email: cred.user.email || '',
+        fullName: resolvedName,
+        authProvider: 'google',
+        language,
+      });
+
+      if (access.isBootstrappedSuperAdmin || access.hasActiveAdmin) {
+        onRegistrationFlowChange?.(false);
+        setMode('welcome');
+        if (onAuthComplete) onAuthComplete();
+        return;
+      }
+
+      await finalizeRecreatedAccount(cred.user, cred.user.email || '');
+    } catch (err: unknown) {
+      const firebaseErr = err as { code?: string; customData?: { email?: string } };
+      if (firebaseErr?.code === 'auth/account-exists-with-different-credential') {
+        const oauthCred = GoogleAuthProvider.credentialFromError(err as never);
+        const existingEmail = firebaseErr.customData?.email || '';
+        if (oauthCred && existingEmail) {
+          setPendingLinkCred(oauthCred);
+          setPendingLinkEmail(existingEmail);
+          setLinkOriginMode('register');
+          setPassword('');
+          setMode('link_google');
+          return;
+        }
+        onRegistrationFlowChange?.(false);
+        setErrorMsg(t.auth.differentCredentialError);
+        return;
+      }
+      onRegistrationFlowChange?.(false);
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setActionBusy(false);
     }
   }
 
@@ -245,28 +434,70 @@ export function AuthPanel({
       setErrorMsg(t.auth.validationPassword);
       return;
     }
-    setErrorMsg('');
-    setInfoMsg('');
-    setBusy(true);
+    clearMessages();
+    setActionBusy(true);
     try {
       const userCred = await signInWithEmailAndPassword(auth, pendingLinkEmail, password);
       await linkWithCredential(userCred.user, pendingLinkCred);
+      const access = await checkExistingAccountAccess(userCred.user.uid, pendingLinkEmail);
+
       setPendingLinkCred(null);
       setPendingLinkEmail('');
       setPassword('');
+
+      if (linkOriginMode === 'register') {
+        if (access.hasUserProfile) {
+          onRegistrationFlowChange?.(false);
+          await signOut(auth).catch(() => {});
+          setMode('signin');
+          setErrorMsg(
+            access.userStatus === 'disabled' ? t.auth.accountDisabledBody : t.auth.duplicateEmailError
+          );
+          return;
+        }
+        const resolvedName = (
+          fullName.trim() ||
+          pendingRegName.trim() ||
+          userCred.user.displayName?.trim() ||
+          ''
+        ).slice(0, 120);
+        if (!resolvedName) {
+          onRegistrationFlowChange?.(true);
+          if (onRefreshAuth) await onRefreshAuth();
+          return;
+        }
+        await registerUserProfile({
+          uid: userCred.user.uid,
+          email: userCred.user.email || pendingLinkEmail,
+          fullName: resolvedName,
+          authProvider: 'google',
+          language,
+        });
+        await finalizeRecreatedAccount(userCred.user, userCred.user.email || pendingLinkEmail);
+        return;
+      }
+
+      if (!access.hasAccount) {
+        onRegistrationFlowChange?.(false);
+        await purgeOrSignOutUser(userCred.user);
+        setMode('signin');
+        rejectUnregisteredSignIn(pendingLinkEmail);
+        return;
+      }
+
       if (onRefreshAuth) await onRefreshAuth();
       if (onAuthComplete) onAuthComplete();
     } catch (err) {
+      onRegistrationFlowChange?.(false);
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErrorMsg('');
-    setInfoMsg('');
+    clearMessages();
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -275,14 +506,14 @@ export function AuthPanel({
     }
 
     if (mode === 'reset') {
-      setBusy(true);
+      setActionBusy(true);
       try {
         await sendPasswordResetEmail(auth, cleanEmail);
         setInfoMsg(t.auth.resetEmailSentSuccess);
       } catch (err) {
         setErrorMsg(mapAuthError(err));
       } finally {
-        setBusy(false);
+        setActionBusy(false);
       }
       return;
     }
@@ -299,60 +530,144 @@ export function AuthPanel({
         return;
       }
 
-      setBusy(true);
+      onRegistrationFlowChange?.(true);
+      setPendingRegName(cleanName);
+      setActionBusy(true);
+
+      const beginVerification = async (user: FirebaseUser) => {
+        await updateProfile(user, { displayName: cleanName });
+        await sendEmailVerification(user);
+        setInfoMsg(t.auth.verifyEmailBody);
+      };
+
       try {
         const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-        await updateProfile(cred.user, { displayName: cleanName });
-        await sendEmailVerification(cred.user);
-        setInfoMsg(t.auth.verifyEmailBody);
+        await beginVerification(cred.user);
       } catch (err) {
+        const firebaseErr = err as { code?: string };
+        if (firebaseErr?.code === 'auth/email-already-in-use') {
+          try {
+            const existingCred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+            const access = await checkExistingAccountAccess(existingCred.user.uid, cleanEmail);
+            if (access.hasAccount) {
+              onRegistrationFlowChange?.(false);
+              setPendingRegName('');
+              await signOut(auth).catch(() => {});
+              setErrorMsg(
+                access.userStatus === 'disabled'
+                  ? t.auth.accountDisabledBody
+                  : t.auth.duplicateEmailError
+              );
+              return;
+            }
+            // Orphaned Starter-Tier Firebase Auth credential after Admin deleted Firestore user:
+            // purge the old Auth record and recreate a fresh account with a new UID.
+            await purgeOrSignOutUser(existingCred.user);
+            const freshCred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+            await beginVerification(freshCred.user);
+          } catch {
+            onRegistrationFlowChange?.(false);
+            setPendingRegName('');
+            setErrorMsg(t.auth.existingAuthRecoveryHint);
+          }
+          return;
+        }
+        onRegistrationFlowChange?.(false);
+        setPendingRegName('');
         setErrorMsg(mapAuthError(err));
       } finally {
-        setBusy(false);
+        setActionBusy(false);
       }
       return;
     }
 
-    setBusy(true);
-    try {
-      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-      if (!cred.user.emailVerified) {
-        await sendEmailVerification(cred.user);
-        setMode('welcome');
-        setInfoMsg(t.auth.verifyEmailBody);
-      } else {
+    if (mode === 'admin_signin') {
+      onRegistrationFlowChange?.(false);
+      setActionBusy(true);
+      const { verifyAuth, verifyDb } = getIsolatedAdminVerifyClients();
+      try {
+        const result = await verifyAndPromoteAdminEmailSignIn({
+          primaryAuth: auth,
+          verifyAuth,
+          verifyDb,
+          email: cleanEmail,
+          password,
+        });
+        if (!result.ok) {
+          if (result.reason === 'unverified_email') {
+            setErrorMsg(t.auth.emailStillUnverified);
+          } else if (result.reason === 'not_authorized_locked') {
+            setErrorMsg(t.auth.adminSignInNotAuthorizedLocked);
+          } else {
+            setErrorMsg(t.auth.adminSignInNotAuthorized);
+          }
+          return;
+        }
+
         setMode('welcome');
         if (onAuthComplete) {
           onAuthComplete();
         }
+      } catch (err) {
+        setErrorMsg(mapAuthError(err));
+      } finally {
+        setActionBusy(false);
+      }
+      return;
+    }
+
+    if (auth.currentUser && !canSignOut) {
+      return;
+    }
+
+    onRegistrationFlowChange?.(false);
+    setActionBusy(true);
+    try {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      if (!cred.user.emailVerified) {
+        onRegistrationFlowChange?.(true);
+        await sendEmailVerification(cred.user);
+        setMode('welcome');
+        setInfoMsg(t.auth.verifyEmailBody);
+        return;
+      }
+
+      const access = await checkExistingAccountAccess(cred.user.uid, cred.user.email || cleanEmail);
+      if (!access.hasAccount) {
+        await purgeOrSignOutUser(cred.user);
+        rejectUnregisteredSignIn(cleanEmail);
+        return;
+      }
+
+      setMode('welcome');
+      if (onAuthComplete) {
+        onAuthComplete();
       }
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
   async function handleResendVerification() {
     if (!firebaseUser) return;
-    setErrorMsg('');
-    setInfoMsg('');
-    setBusy(true);
+    clearMessages();
+    setActionBusy(true);
     try {
       await sendEmailVerification(firebaseUser);
       setInfoMsg(t.auth.emailResentSuccess);
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
   async function handleRefreshVerification() {
     if (!firebaseUser) return;
-    setErrorMsg('');
-    setInfoMsg('');
-    setBusy(true);
+    clearMessages();
+    setActionBusy(true);
     try {
       let verified = false;
       if (onRefreshAuth) {
@@ -364,21 +679,47 @@ export function AuthPanel({
       }
       if (!verified) {
         setErrorMsg(t.auth.emailStillUnverified);
-      } else if (onAuthComplete) {
+        return;
+      }
+
+      const current = auth.currentUser || firebaseUser;
+      const access = await checkExistingAccountAccess(current.uid, current.email || '');
+      if (!access.hasUserProfile && !access.isBootstrappedSuperAdmin && !access.hasActiveAdmin && !access.hasPendingInvite) {
+        const resolvedName = (
+          pendingRegName.trim() ||
+          fullName.trim() ||
+          current.displayName?.trim() ||
+          ''
+        ).slice(0, 120);
+        if (resolvedName) {
+          await registerUserProfile({
+            uid: current.uid,
+            email: current.email || email,
+            fullName: resolvedName,
+            authProvider: getProviderFromFirebaseUser(current),
+            language,
+          });
+          await finalizeRecreatedAccount(current, current.email || email);
+        }
+        return;
+      }
+
+      onRegistrationFlowChange?.(false);
+      setPendingRegName('');
+      if (onAuthComplete) {
         onAuthComplete();
       }
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
   async function handleCompleteProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!firebaseUser || !firebaseUser.emailVerified) return;
-    setErrorMsg('');
-    setInfoMsg('');
+    clearMessages();
 
     const cleanName = fullName.trim();
     if (!cleanName || cleanName.length > 120) {
@@ -386,7 +727,7 @@ export function AuthPanel({
       return;
     }
 
-    setBusy(true);
+    setActionBusy(true);
     try {
       await registerUserProfile({
         uid: firebaseUser.uid,
@@ -395,11 +736,11 @@ export function AuthPanel({
         authProvider: getProviderFromFirebaseUser(firebaseUser),
         language,
       });
-      if (onAuthComplete) onAuthComplete();
+      await finalizeRecreatedAccount(firebaseUser, firebaseUser.email || '');
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
@@ -411,9 +752,8 @@ export function AuthPanel({
       setErrorMsg(t.auth.validationName);
       return;
     }
-    setErrorMsg('');
-    setInfoMsg('');
-    setBusy(true);
+    clearMessages();
+    setActionBusy(true);
     try {
       await updateUserFullName(firebaseUser.uid, cleanName);
       setEditingName(false);
@@ -421,15 +761,14 @@ export function AuthPanel({
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
   async function handleLinkGoogleToCurrentUser() {
     if (!firebaseUser) return;
-    setErrorMsg('');
-    setInfoMsg('');
-    setBusy(true);
+    clearMessages();
+    setActionBusy(true);
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
@@ -439,7 +778,7 @@ export function AuthPanel({
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
@@ -450,9 +789,8 @@ export function AuthPanel({
       setErrorMsg(t.auth.validationPassword);
       return;
     }
-    setErrorMsg('');
-    setInfoMsg('');
-    setBusy(true);
+    clearMessages();
+    setActionBusy(true);
     try {
       const cred = EmailAuthProvider.credential(firebaseUser.email, newLinkPassword);
       await linkWithCredential(firebaseUser, cred);
@@ -463,7 +801,7 @@ export function AuthPanel({
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
@@ -471,15 +809,42 @@ export function AuthPanel({
     'w-full min-h-[56px] px-5 py-3.5 text-[18px] bg-[#FFFFFF] text-[#0F172A] border border-[#E2E8F0] placeholder:text-[#94A3B8] rounded-[12px] focus:outline-none focus:border-[#3B82F6] focus:ring-4 focus:ring-[#DBEAFE] transition-all';
 
   const errorBanner = errorMsg ? (
-    <div className="mb-5 p-4 rounded-[16px] bg-[#FEE2E2] border border-[#F87171] text-base text-[#B91C1C] flex items-start gap-3">
-      <AlertTriangle className="w-5 h-5 text-[#F87171] shrink-0 mt-0.5" />
-      <span>{errorMsg}</span>
+    <div className="mb-5 p-4 rounded-[16px] bg-[#FEE2E2] border border-[#F87171] text-base text-[#B91C1C] space-y-3">
+      <div className="flex items-start gap-3">
+        <AlertTriangle className="w-5 h-5 text-[#F87171] shrink-0 mt-0.5" />
+        <span>{errorMsg}</span>
+      </div>
+      {showRecreateCta && (
+        <div className="pl-8">
+          <button
+            type="button"
+            onClick={() => {
+              clearMessages();
+              setPassword('');
+              setMode('register');
+            }}
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-[#FFFFFF] bg-[#B91C1C] hover:bg-[#991B1B] rounded-[12px] transition-colors cursor-pointer"
+          >
+            {t.auth.recreateAccountCta}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   ) : null;
 
+  const isSuccessInfo = infoMsg === t.auth.accountRecreatedSignInPrompt;
   const infoBanner = infoMsg ? (
-    <div className="mb-5 p-4 rounded-[16px] bg-[#DBEAFE] border border-[#3B82F6]/30 text-base text-[#1D4ED8] flex items-start gap-3">
-      <CheckCircle2 className="w-5 h-5 text-[#3B82F6] shrink-0 mt-0.5" />
+    <div
+      className={`mb-5 p-4 rounded-[16px] border text-base flex items-start gap-3 ${
+        isSuccessInfo
+          ? 'bg-[#DCFCE7] border-[#22C55E] text-[#16A34A]'
+          : 'bg-[#DBEAFE] border-[#3B82F6]/30 text-[#1D4ED8]'
+      }`}
+    >
+      <CheckCircle2
+        className={`w-5 h-5 shrink-0 mt-0.5 ${isSuccessInfo ? 'text-[#22C55E]' : 'text-[#3B82F6]'}`}
+      />
       <span>{infoMsg}</span>
     </div>
   ) : null;
@@ -517,7 +882,7 @@ export function AuthPanel({
         <button
           type="button"
           disabled={busy}
-          onClick={handleGoogleSignIn}
+          onClick={() => handleGoogleSignIn(true)}
           className="w-full min-h-[56px] flex items-center justify-center gap-3 px-6 py-3.5 text-[18px] font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded-[16px] transition-colors disabled:opacity-50 mb-5"
         >
           <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -640,8 +1005,8 @@ export function AuthPanel({
     );
   }
 
-  // Case 2: Signed in & email verified, voter profile needs name confirmation
-  if (firebaseUser && !userProfile) {
+  // Case 2: Signed in & email verified during active registration (or admin without voter profile)
+  if (firebaseUser && !userProfile && (isRegistrationFlow || pendingRegName.trim().length > 0 || canSignOut)) {
     return (
       <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-[28px] p-6 sm:p-8 max-w-lg mx-auto shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
         <div className="w-14 h-14 rounded-2xl bg-[#DBEAFE] border border-[#E2E8F0] text-[#3B82F6] flex items-center justify-center mb-5">
@@ -1208,6 +1573,15 @@ export function AuthPanel({
     );
   }
 
+  // Case 3b: Signed-in user awaiting profile load or stale-session cleanup never falls through to public Sign-In/Register
+  if (firebaseUser) {
+    return (
+      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-[28px] p-8 max-w-lg mx-auto text-center shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <p className="text-base font-semibold text-[#475569]">{t.common.loading}</p>
+      </div>
+    );
+  }
+
   // Case 4: Link Google credential to existing Email/Password account
   if (mode === 'link_google') {
     return (
@@ -1333,12 +1707,13 @@ export function AuthPanel({
         <p className="text-[18px] leading-[28px] text-[#475569] mb-6">{t.auth.welcomeTagline}</p>
 
         {errorBanner}
+        {infoBanner}
 
         <div className="space-y-3.5 mb-6">
           <button
             type="button"
             disabled={busy}
-            onClick={handleGoogleSignIn}
+            onClick={() => handleGoogleSignIn(false)}
             className="w-full min-h-[56px] flex items-center justify-center gap-3 px-6 py-3.5 text-[18px] font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded-[16px] transition-colors disabled:opacity-50"
           >
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -1359,7 +1734,7 @@ export function AuthPanel({
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
               />
             </svg>
-            {t.auth.googleBtn}
+            {t.auth.googleSignInBtn}
           </button>
 
           <button
@@ -1367,8 +1742,7 @@ export function AuthPanel({
             disabled={busy}
             onClick={() => {
               setMode('signin');
-              setErrorMsg('');
-              setInfoMsg('');
+              clearMessages();
             }}
             className="skylearn-btn-primary w-full min-h-[64px] flex items-center justify-center gap-3 px-8 py-4 text-[20px] font-semibold disabled:opacity-50"
           >
@@ -1382,8 +1756,7 @@ export function AuthPanel({
             type="button"
             onClick={() => {
               setMode('register');
-              setErrorMsg('');
-              setInfoMsg('');
+              clearMessages();
             }}
             className="font-semibold text-[#3B82F6] hover:underline py-2 min-h-[44px]"
           >
@@ -1428,15 +1801,15 @@ export function AuthPanel({
     );
   }
 
-  // Case 7: Email & Password Sign In / Create Account Form
+  // Case 7: Sign In / Create Account View (Google + Email & Password)
   return (
     <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-[28px] p-6 sm:p-8 max-w-lg mx-auto shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
       <button
         type="button"
         onClick={() => {
           setMode('welcome');
-          setErrorMsg('');
-          setInfoMsg('');
+          clearMessages();
+          onRegistrationFlowChange?.(false);
         }}
         className="inline-flex items-center gap-2 text-base font-semibold text-[#475569] hover:text-[#3B82F6] transition-colors mb-5 min-h-[48px]"
       >
@@ -1454,8 +1827,8 @@ export function AuthPanel({
           type="button"
           onClick={() => {
             setMode('signin');
-            setErrorMsg('');
-            setInfoMsg('');
+            clearMessages();
+            onRegistrationFlowChange?.(false);
           }}
           className={`flex-1 min-h-[48px] px-4 py-2 text-base font-semibold rounded-[10px] transition-colors ${
             mode === 'signin'
@@ -1469,8 +1842,7 @@ export function AuthPanel({
           type="button"
           onClick={() => {
             setMode('register');
-            setErrorMsg('');
-            setInfoMsg('');
+            clearMessages();
           }}
           className={`flex-1 min-h-[48px] px-4 py-2 text-base font-semibold rounded-[10px] transition-colors ${
             mode === 'register'
@@ -1484,6 +1856,41 @@ export function AuthPanel({
 
       {errorBanner}
       {infoBanner}
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          mode === 'register' ? handleGoogleCreateAccount() : handleGoogleSignIn(false)
+        }
+        className="w-full min-h-[56px] flex items-center justify-center gap-3 px-6 py-3.5 text-[18px] font-semibold text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded-[16px] transition-colors disabled:opacity-50 mb-5"
+      >
+        <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+          />
+        </svg>
+        {mode === 'register' ? t.auth.googleCreateAccountBtn : t.auth.googleSignInBtn}
+      </button>
+
+      <div className="flex items-center gap-3 text-base text-[#475569] mb-5">
+        <span className="flex-1 h-px bg-[#E2E8F0]" />
+        <span>{t.auth.orDivider}</span>
+        <span className="flex-1 h-px bg-[#E2E8F0]" />
+      </div>
 
       <form onSubmit={handleEmailSubmit} className="space-y-4">
         {mode === 'register' && (

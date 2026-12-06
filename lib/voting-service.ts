@@ -17,6 +17,7 @@ import {
   increment,
   serverTimestamp,
   onSnapshot,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
@@ -163,7 +164,13 @@ export function subscribeUserProfile(
   return onSnapshot(
     doc(db, 'users', uid),
     (snap) => onData(snap.exists() ? (snap.data() as UserProfile) : null),
-    (error) => handleFirestoreError(error, OperationType.GET, path)
+    (error) => {
+      if (!auth.currentUser || auth.currentUser.uid !== uid) {
+        onData(null);
+        return;
+      }
+      handleFirestoreError(error, OperationType.GET, path);
+    }
   );
 }
 
@@ -306,8 +313,81 @@ export async function checkVoterEligibility(
 }
 
 // ---------------------------------------------------------------------------
-// Verified Voter Profile Registration
+// Verified Voter Profile Registration & Account Access Verification
 // ---------------------------------------------------------------------------
+
+export interface AccountAccessCheckResult {
+  hasUserProfile: boolean;
+  userStatus: AccountStatus | null;
+  isBootstrappedSuperAdmin: boolean;
+  hasActiveAdmin: boolean;
+  hasPendingInvite: boolean;
+  hasAccount: boolean;
+}
+
+export async function checkExistingAccountAccess(
+  uid: string,
+  email: string,
+  targetDb: Firestore = db
+): Promise<AccountAccessCheckResult> {
+  const emailLower = email.trim().toLowerCase();
+  const isBootstrappedSuperAdmin =
+    emailLower === BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase();
+
+  let hasUserProfile = false;
+  let userStatus: AccountStatus | null = null;
+  let hasActiveAdmin = false;
+  let hasPendingInvite = false;
+
+  if (isValidDocumentId(uid)) {
+    try {
+      const userSnap = await getDoc(doc(targetDb, 'users', uid));
+      if (userSnap.exists()) {
+        hasUserProfile = true;
+        userStatus = (userSnap.data() as UserProfile).status ?? 'active';
+      }
+    } catch {
+      // Missing or inaccessible profile
+    }
+
+    try {
+      const adminSnap = await getDoc(doc(targetDb, 'admins', uid));
+      if (adminSnap.exists()) {
+        const adm = adminSnap.data() as AdminRecord;
+        hasActiveAdmin = adm.status === 'active';
+      }
+    } catch {
+      // Non-admin user
+    }
+  }
+
+  if (!hasUserProfile && !isBootstrappedSuperAdmin && !hasActiveAdmin && emailLower) {
+    try {
+      const inviteQ = query(
+        collection(targetDb, 'admin_invites'),
+        where('email', '==', emailLower),
+        where('status', '==', 'pending'),
+        limit(1)
+      );
+      const inviteSnaps = await getDocs(inviteQ);
+      hasPendingInvite = !inviteSnaps.empty;
+    } catch {
+      hasPendingInvite = false;
+    }
+  }
+
+  const hasAccount =
+    hasUserProfile || isBootstrappedSuperAdmin || hasActiveAdmin || hasPendingInvite;
+
+  return {
+    hasUserProfile,
+    userStatus,
+    isBootstrappedSuperAdmin,
+    hasActiveAdmin,
+    hasPendingInvite,
+    hasAccount,
+  };
+}
 
 export async function registerUserProfile(params: {
   uid: string;
@@ -855,17 +935,30 @@ export async function loadOrBootstrapAdmin(params: {
   email: string;
   fullName: string;
 }): Promise<{ admin: AdminRecord | null; pendingInvite: AdminInviteRecord | null }> {
+  if (!isValidDocumentId(params.uid) || !auth.currentUser || auth.currentUser.uid !== params.uid) {
+    return { admin: null, pendingInvite: null };
+  }
+
   const emailLower = params.email.trim().toLowerCase();
   const isBootstrapped = emailLower === BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase();
   const adminRef = doc(db, 'admins', params.uid);
 
+  let adminSnap;
   try {
-    const adminSnap = await getDoc(adminRef);
-    if (adminSnap.exists()) {
-      return { admin: adminSnap.data() as AdminRecord, pendingInvite: null };
+    adminSnap = await getDoc(adminRef);
+  } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== params.uid) {
+      return { admin: null, pendingInvite: null };
     }
+    handleFirestoreError(error, OperationType.GET, `admins/${params.uid}`);
+  }
 
-    if (isBootstrapped) {
+  if (adminSnap.exists()) {
+    return { admin: adminSnap.data() as AdminRecord, pendingInvite: null };
+  }
+
+  if (isBootstrapped) {
+    try {
       const now = serverTimestamp();
       const record: AdminRecord = {
         uid: params.uid,
@@ -881,9 +974,16 @@ export async function loadOrBootstrapAdmin(params: {
       };
       await setDoc(adminRef, record);
       return { admin: record, pendingInvite: null };
+    } catch (error) {
+      if (!auth.currentUser || auth.currentUser.uid !== params.uid) {
+        return { admin: null, pendingInvite: null };
+      }
+      handleFirestoreError(error, OperationType.WRITE, `admins/${params.uid}`);
     }
+  }
 
-    // Check if there is a pending invite for this verified email
+  // Check if there is a pending invite for this verified email
+  try {
     const inviteQ = query(
       collection(db, 'admin_invites'),
       where('email', '==', emailLower),
@@ -894,11 +994,11 @@ export async function loadOrBootstrapAdmin(params: {
     if (!inviteSnaps.empty) {
       return { admin: null, pendingInvite: inviteSnaps.docs[0].data() as AdminInviteRecord };
     }
-
-    return { admin: null, pendingInvite: null };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `admins/${params.uid}`);
+  } catch {
+    // Non-admin voters without invites safely fall through
   }
+
+  return { admin: null, pendingInvite: null };
 }
 
 export async function claimAdminInvite(params: {
@@ -1670,42 +1770,50 @@ export async function deleteUserFirestoreAccount(
 
   const userPath = `users/${targetUser.uid}`;
   try {
-    // Verify target is not an active super_admin
-    const adminSnap = await getDoc(doc(db, 'admins', targetUser.uid));
+    // Verify target is not an active super_admin, and collect voting history + eligibility overrides
+    const uniqueElectionIds = Array.from(new Set(electionIds.filter((id) => isValidDocumentId(id))));
+    const [adminSnap, historySnaps, ...eligSnaps] = await Promise.all([
+      getDoc(doc(db, 'admins', targetUser.uid)),
+      getDocs(collection(db, 'users', targetUser.uid, 'voting_history')),
+      ...uniqueElectionIds.map((electionId) =>
+        getDoc(doc(db, 'elections', electionId, 'eligibleVoters', targetUser.uid))
+      ),
+    ]);
     if (adminSnap.exists() && (adminSnap.data() as AdminRecord).role === 'super_admin') {
       throw new Error('Cannot permanently delete an active Super Admin account.');
     }
 
-    // Check matching election eligibility overrides and admin invites to clean up
-    const uniqueElectionIds = Array.from(new Set(electionIds.filter((id) => isValidDocumentId(id))));
-    const eligSnaps = await Promise.all(
-      uniqueElectionIds.map((electionId) =>
-        getDoc(doc(db, 'elections', electionId, 'eligibleVoters', targetUser.uid))
-      )
-    );
     const inviteSnaps = normalizedTargetEmail
       ? await getDocs(query(collection(db, 'admin_invites'), where('email', '==', normalizedTargetEmail)))
       : null;
 
-    // Atomically remove user profile, non-super admin record, invites, and eligibility overrides.
+    // Atomically remove voting_history receipts (contains voterEmail), non-super admin record,
+    // invites, eligibility overrides, and user profile (deleted last).
     // NEVER touch ballots, ballot_locks, tallies, participations, or elections.totalVotes.
-    const batch = writeBatch(db);
-    batch.delete(doc(db, 'users', targetUser.uid));
+    const refsToDelete = [...historySnaps.docs.map((d) => d.ref)];
     if (adminSnap.exists()) {
-      batch.delete(doc(db, 'admins', targetUser.uid));
+      refsToDelete.push(doc(db, 'admins', targetUser.uid));
     }
     if (inviteSnaps) {
       for (const invDoc of inviteSnaps.docs) {
-        batch.delete(invDoc.ref);
+        refsToDelete.push(invDoc.ref);
       }
     }
     for (let i = 0; i < uniqueElectionIds.length; i++) {
       if (eligSnaps[i]?.exists()) {
-        batch.delete(doc(db, 'elections', uniqueElectionIds[i], 'eligibleVoters', targetUser.uid));
+        refsToDelete.push(doc(db, 'elections', uniqueElectionIds[i], 'eligibleVoters', targetUser.uid));
       }
     }
+    refsToDelete.push(doc(db, 'users', targetUser.uid));
 
-    await batch.commit();
+    for (let start = 0; start < refsToDelete.length; start += 450) {
+      const chunk = refsToDelete.slice(start, start + 450);
+      const batch = writeBatch(db);
+      for (const ref of chunk) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
 
     await recordAuditLog({
       actorUid: actor.uid,
@@ -1714,7 +1822,7 @@ export async function deleteUserFirestoreAccount(
       action: 'DELETE_USER',
       targetType: 'user',
       targetId: targetUser.uid,
-      details: `Permanently deleted Firestore account record for ${clampString(targetUser.fullName, 60)} (${clampString(normalizedTargetEmail, 80)}); preserved anonymized ballots and election tallies`,
+      details: `Permanently deleted user account (${targetUser.uid}); purged profile, email, and voting history receipts while preserving anonymized ballots and tallies`,
     });
   } catch (error) {
     if (
@@ -2004,11 +2112,13 @@ export function subscribeAuditLogs(onData: (logs: AuditLogRecord[]) => void): Un
 }
 
 export async function loadSystemSettings(): Promise<SystemSettingsRecord | null> {
+  if (!auth.currentUser) return null;
   const path = 'system_settings/global';
   try {
     const snap = await getDoc(doc(db, 'system_settings', 'global'));
     return snap.exists() ? (snap.data() as SystemSettingsRecord) : null;
   } catch (error) {
+    if (!auth.currentUser) return null;
     handleFirestoreError(error, OperationType.GET, path);
   }
 }

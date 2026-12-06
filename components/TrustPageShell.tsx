@@ -11,7 +11,7 @@ import { PublicFooter } from './PublicFooter';
 interface TrustPageShellProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
-  activePath: '/about' | '/privacy' | '/terms' | '/voting-privacy' | '/contact';
+  activePath: '/about' | '/privacy' | '/terms' | '/voting-privacy' | '/contact' | '/user-guide';
   children: React.ReactNode;
 }
 
@@ -75,6 +75,17 @@ export function TrustPageShell({
               className="block w-full min-h-[56px] px-4 py-3.5 rounded-[16px] text-base font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               {t.nav.elections}
+            </Link>
+            <Link
+              href="/user-guide"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`block w-full min-h-[56px] px-4 py-3.5 rounded-[16px] text-base font-medium ${
+                activePath === '/user-guide'
+                  ? 'bg-[#DBEAFE] text-[#1D4ED8] font-bold'
+                  : 'text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC]'
+              }`}
+            >
+              {t.nav.userGuide}
             </Link>
             <Link
               href="/terms"

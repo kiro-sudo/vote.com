@@ -761,14 +761,17 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
 
-      // Immutable Voting History Receipts (owner-only here; Super Admin reads via collectionGroup)
+      // Voting History Receipts (owner + Super Admin reads; Super Admin delete only on account deletion)
       match /voting_history/{historyId} {
-        allow get: if isValidId(userId) && isValidId(historyId) &&
-          isOwner(userId) &&
-          exists(/databases/$(database)/documents/users/$(userId));
-        allow list: if isVerifiedEmail() &&
+        allow get: if isValidId(userId) && isValidId(historyId) && (
+          (isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId))) ||
+          isSuperAdmin()
+        );
+        allow list: if isSuperAdmin() || (
+          isVerifiedEmail() &&
           userId == request.auth.uid &&
-          resource.data.voterUid == request.auth.uid;
+          resource.data.voterUid == request.auth.uid
+        );
 
         allow create: if isValidId(userId) && isValidId(historyId) &&
           isOwner(userId) &&
@@ -778,7 +781,8 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
           canCreateVotingHistory(userId);
 
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(historyId) && isSuperAdmin() && userId != request.auth.uid;
       }
     }
 
@@ -824,7 +828,7 @@ service cloud.firestore {
     // Pending Admin Invites
     match /admin_invites/{inviteId} {
       allow get: if isValidId(inviteId) && (isSuperAdmin() || (isVerifiedEmail() && existing().email.lower() == request.auth.token.email.lower()));
-      allow list: if isVerifiedEmail() && (isSuperAdmin() || resource.data.email == request.auth.token.email);
+      allow list: if isVerifiedEmail() && (resource.data.email == request.auth.token.email.lower() || isSuperAdmin());
 
       allow create: if isValidId(inviteId) &&
         isSuperAdmin() &&
