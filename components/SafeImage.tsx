@@ -9,6 +9,7 @@ interface SafeImageProps {
   fallbackLabel?: string;
   kind?: 'candidate' | 'election';
   className?: string;
+  fallbackClassName?: string;
 }
 
 export function SafeImage({
@@ -17,6 +18,7 @@ export function SafeImage({
   fallbackLabel,
   kind = 'candidate',
   className = 'w-full h-full object-cover',
+  fallbackClassName,
 }: SafeImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = Boolean(src && failedSrc === src);
@@ -32,8 +34,10 @@ export function SafeImage({
     return (
       <div
         className={`flex flex-col items-center justify-center bg-[#DBEAFE] border-b border-[#E2E8F0] text-[#475569] select-none ${
-          kind === 'election' ? 'w-full min-h-[140px] ' : ''
-        }${className}`}
+          fallbackClassName
+            ? fallbackClassName
+            : `${kind === 'election' ? 'w-full min-h-[140px] ' : ''}${className}`
+        }`}
         aria-label={alt}
       >
         {kind === 'candidate' ? (

@@ -1091,13 +1091,14 @@ export function PublicVotingApp({
                                     : 'skylearn-card'
                                 }`}
                               >
-                                <div className="aspect-[4/3] w-full bg-[#F1F5F9] overflow-hidden relative">
+                                <div className="w-full min-h-[200px] bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-center p-2.5 overflow-hidden relative">
                                   <SafeImage
                                     src={cand.photoUrl}
                                     alt={getCandidateName(cand)}
                                     fallbackLabel={getCandidateName(cand)}
                                     kind="candidate"
-                                    className="w-full h-full object-cover"
+                                    className="max-w-full w-auto h-auto max-h-[380px] object-contain rounded-[12px]"
+                                    fallbackClassName="w-full min-h-[180px] rounded-[12px]"
                                   />
                                   {isChosen && (
                                     <span className="absolute top-3 right-3 w-10 h-10 rounded-full bg-[#22C55E] text-white flex items-center justify-center shadow-md">
@@ -1166,13 +1167,14 @@ export function PublicVotingApp({
                         canVoteNow ? 'cursor-pointer skylearn-card-interactive' : ''
                       } ${isChosen ? 'skylearn-card-active' : 'skylearn-card'}`}
                     >
-                      <div className="aspect-[4/3] w-full bg-[#F1F5F9] overflow-hidden relative">
+                      <div className="w-full min-h-[200px] bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-center p-2.5 overflow-hidden relative">
                         <SafeImage
                           src={cand.photoUrl}
                           alt={getCandidateName(cand)}
                           fallbackLabel={getCandidateName(cand)}
                           kind="candidate"
-                          className="w-full h-full object-cover"
+                          className="max-w-full w-auto h-auto max-h-[380px] object-contain rounded-[12px]"
+                          fallbackClassName="w-full min-h-[180px] rounded-[12px]"
                         />
                         {isChosen && (
                           <span className="absolute top-3 right-3 w-10 h-10 rounded-full bg-[#22C55E] text-white flex items-center justify-center shadow-md">
@@ -1492,13 +1494,13 @@ export function PublicVotingApp({
                       <div className="space-y-2">
                         {chosenList.map((cand) => (
                           <div key={cand.id} className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 bg-[#F1F5F9] ring-2 ring-[#3B82F6]">
+                            <div className="w-12 h-12 rounded-[12px] overflow-hidden shrink-0 bg-[#F8FAFC] ring-2 ring-[#3B82F6] p-0.5 flex items-center justify-center">
                               <SafeImage
                                 src={cand.photoUrl}
                                 alt={getCandidateName(cand)}
                                 fallbackLabel={getCandidateName(cand)}
                                 kind="candidate"
-                                className="w-full h-full object-cover"
+                                className="w-full h-full object-contain rounded-[10px]"
                               />
                             </div>
                             <p className="text-base font-bold text-[#0F172A] truncate">
@@ -1513,13 +1515,13 @@ export function PublicVotingApp({
               </div>
             ) : chosenCandidate ? (
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-[16px] p-4 mb-5 flex items-center gap-4">
-                <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 bg-[#F1F5F9] ring-2 ring-[#3B82F6]">
+                <div className="w-16 h-16 rounded-[14px] overflow-hidden shrink-0 bg-[#F8FAFC] ring-2 ring-[#3B82F6] p-0.5 flex items-center justify-center">
                   <SafeImage
                     src={chosenCandidate.photoUrl}
                     alt={getCandidateName(chosenCandidate)}
                     fallbackLabel={getCandidateName(chosenCandidate)}
                     kind="candidate"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain rounded-[10px]"
                   />
                 </div>
                 <div className="min-w-0">

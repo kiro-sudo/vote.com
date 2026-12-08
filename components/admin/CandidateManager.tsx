@@ -196,13 +196,14 @@ export function CandidateManager({ language, admin, elections }: CandidateManage
         key={c.id}
         className="skylearn-card overflow-hidden flex flex-col"
       >
-        <div className="aspect-[4/3] w-full bg-[#F1F5F9]">
+        <div className="w-full min-h-[190px] bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-center p-2.5 overflow-hidden">
           <SafeImage
             src={c.photoUrl}
             alt={c.nameEn}
             fallbackLabel={c.nameEn}
             kind="candidate"
-            className="w-full h-full object-cover"
+            className="max-w-full w-auto h-auto max-h-[360px] object-contain rounded-[12px]"
+            fallbackClassName="w-full min-h-[170px] rounded-[12px]"
           />
         </div>
         <div className="p-5 flex-1 flex flex-col">
@@ -432,13 +433,13 @@ export function CandidateManager({ language, admin, elections }: CandidateManage
               <p className="text-xs text-[#475569] mt-1.5">{t.admin.webpFormatHint}</p>
               {photoUrl && (
                 <div className="flex items-center gap-3 p-3 mt-2.5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-[14px]">
-                  <div className="w-16 h-12 rounded-[10px] overflow-hidden bg-[#F1F5F9] shrink-0">
+                  <div className="w-24 h-20 rounded-[10px] overflow-hidden bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center p-1 shrink-0">
                     <SafeImage
                       src={photoUrl}
                       alt={nameEn || t.admin.candidatePhotoLabel}
                       fallbackLabel={nameEn}
                       kind="candidate"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                   </div>
                   <div className="flex-1 min-w-0">
